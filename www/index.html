@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Code</title>
+<meta name="claude:search" content="Pocket Code is a mobile code editor that works like VS Code but looks like a JetBrains IDE. It has a project file drawer, tabs, line numbers, syntax highlighting, find, a symbol key bar above the keyboard, and a Run panel for JavaScript and HTML. Dark and light themes. Similar to WebStorm, Fleet or Acode.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--bg:#fff;--pn:#F7F8FA;--ln:#E3E4E8;--fg:#080808;--dm:#6C707E;--ac:#3574F0;--sel:rgba(53,116,240,.28);--cl:#F5F8FE;--gu:#A0A4AD;--kw:#0033B3;--st:#067D17;--nu:#1750EB;--co:#8C8C8C;--fn:#00627A;--tg:#0033B3;--pr:#871094;color-scheme:light;
+--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;--ui:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
+padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#868A91;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#6F737A;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#7A7E85;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#868A91;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#6F737A;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#7A7E85;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}
+html{height:100%;background:var(--pn);scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;background:var(--bg);color:var(--fg);font:13px/1.3 var(--ui);display:flex;flex-direction:column;overflow:hidden;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.top{display:flex;align-items:center;gap:2px;height:44px;padding:0 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.top button{width:38px;height:38px;border-radius:8px;display:grid;place-items:center}
+.top button:active,.row:active{background:var(--ln)}
+.go svg{fill:#5FB865;stroke:none;width:20px;height:20px}
+.crumb{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;color:var(--dm)}
+.crumb b{margin:0 6px;font-weight:400}.crumb #cf{color:var(--fg)}
+.tabs{display:flex;overflow-x:auto;background:var(--pn);border-bottom:1px solid var(--ln);scrollbar-width:none;min-height:36px}
+.tab{display:flex;align-items:center;gap:6px;padding:0 4px 0 12px;white-space:nowrap;color:var(--dm);border-bottom:3px solid transparent;flex:none}
+.tab.on{color:var(--fg);border-bottom-color:var(--ac);background:var(--bg)}
+.tab button{width:26px;height:26px;border-radius:6px;font-size:16px;color:var(--dm)}
+.fi{font:600 8px/14px var(--ui);font-style:normal;width:17px;height:14px;text-align:center;border-radius:3px;flex:none}
+.fd{display:flex;align-items:center;gap:4px;padding:5px 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.fd input{flex:1;min-width:0;height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font:14px var(--mono)}
+.fd span{color:var(--dm);font-size:11px;min-width:54px;text-align:center}
+.fd button{width:32px;height:32px;border-radius:6px;font-size:16px}
+.ed{flex:1;display:flex;min-height:0;background:var(--bg)}
+.gut{width:42px;flex:none;overflow:hidden;color:var(--gu);font:12px/20px var(--mono);text-align:right;border-right:1px solid var(--ln)}
+#gn{padding:8px 8px 0 0;white-space:pre}
+.cv{flex:1;position:relative;overflow:hidden;min-width:0}
+#ly{position:absolute;left:0;top:0;min-width:100%}
+#cl{position:absolute;left:0;top:8px;height:20px;width:100000px;background:var(--cl)}
+#pre,#ta{font:14px/20px var(--mono);padding:8px 12px 8px 8px;white-space:pre;tab-size:2;letter-spacing:0}
+#pre{position:relative;pointer-events:none;color:var(--fg)}
+#ta{position:absolute;inset:0;width:100%;height:100%;border:0;outline:0;resize:none;overflow:auto;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--fg);padding-bottom:50%}
+#ta::selection{background:var(--sel)}
+#ta::placeholder{-webkit-text-fill-color:var(--dm);font-family:var(--ui)}
+.kw{color:var(--kw)}.st{color:var(--st)}.nu{color:var(--nu)}.co{color:var(--co);font-style:italic}.fn{color:var(--fn)}.tg{color:var(--tg)}.pr{color:var(--pr)}
+.rn{height:38%;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--ln)}
+.rh{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 2px 12px;background:var(--pn);color:var(--dm);border-bottom:1px solid var(--ln)}
+.rh b{color:var(--fg);font-weight:500}.rh button{width:30px;height:30px;font-size:16px}
+#ro{flex:1;overflow:auto;padding:8px 12px;font:13px/18px var(--mono);white-space:pre-wrap}
+#rf{flex:1;border:0;background:#fff;width:100%}
+.keys{display:flex;gap:6px;overflow-x:auto;padding:6px;background:var(--pn);border-top:1px solid var(--ln);scrollbar-width:none}
+.keys button{flex:none;min-width:38px;height:34px;padding:0 10px;border-radius:8px;background:var(--bg);border:1px solid var(--ln);font:500 14px var(--mono)}
+.keys button:active{background:var(--ac);color:#fff}
+.sb{display:flex;justify-content:space-between;gap:12px;height:24px;align-items:center;padding:0 10px;background:var(--pn);border-top:1px solid var(--ln);color:var(--dm);font-size:11px;white-space:nowrap;overflow:hidden}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+.dr{position:fixed;top:0;bottom:0;left:0;width:min(82vw,300px);background:var(--pn);border-right:1px solid var(--ln);transform:translateX(-100%);transition:transform .22s;z-index:6;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
+.dh{padding:14px 14px 10px;font-weight:600;font-size:14px}.dh small{display:block;font-weight:400;color:var(--dm);font-size:12px;margin-top:2px}
+#fl{flex:1;overflow:auto}
+.row{display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;height:42px;cursor:pointer}
+.row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.on{background:var(--sel)}
+.row .x{min-width:30px;height:30px;border-radius:6px;color:var(--dm);font-size:16px;padding:0 6px}
+.row .x.sure{color:#E55765;font-size:12px;font-weight:600}
+.da{border-top:1px solid var(--ln);padding:8px;display:flex;flex-direction:column;gap:6px}
+.da button{height:38px;border-radius:8px;text-align:left;padding:0 10px}
+.da button:active{background:var(--ln)}
+.da input{height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ac);background:var(--bg);color:var(--fg);font:14px var(--mono)}
+#ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
+.ghost{color:var(--dm);font-style:italic;background:var(--sel);border-radius:4px;white-space:pre;opacity:.8}.ghost::before{content:"⇥ ";font-style:normal;color:var(--ac)}
+.sc{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.sc input{margin:8px;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}#sg{flex:1;overflow:auto}.si{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln);align-items:baseline;cursor:pointer}.si:active{background:var(--sel)}.si b{font:500 13px var(--mono);color:var(--ac);min-width:96px}.si span{font:12px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <button id="menu" aria-label="Open project files"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="crumb"><span>sandbox</span><b>›</b><span id="cf"></span></div>
+  <button id="findb" aria-label="Find in file"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
+  <button id="runb" class="go" aria-label="Run file"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<div class="fd" id="fd" hidden>
+  <input id="fq" placeholder="Find in file" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Find in file">
+  <span id="fc"></span>
+  <button id="fp" aria-label="Previous match">↑</button><button id="fn" aria-label="Next match">↓</button><button id="fx" aria-label="Close find">×</button>
+</div>
+<main class="ed"><div id="ed"></div></main>
+<section class="rn" id="rn" hidden>
+  <div class="rh"><span>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel">×</button></div>
+  <pre id="ro"></pre>
+  <iframe id="rf" sandbox="allow-scripts" title="HTML preview" hidden></iframe>
+</section>
+<div class="keys" id="keys"></div>
+<footer class="sb"><span id="pos">1:1</span><span id="lg"></span></footer>
+<section class="sc" id="sc" hidden><div class="rh"><span><b>Shortcuts</b> · <span id="sl"></span></span><button id="sx" aria-label="Close shortcuts">×</button></div><input id="sq" placeholder="Filter, e.g. sout, for, print" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Filter shortcuts"><div id="sg"></div></section>
+<div class="scrim" id="scrim"></div>
+<aside class="dr" id="dr">
+  <div class="dh">Project<small>sandbox</small></div>
+  <div id="fl"></div>
+  <div class="da">
+    <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
+    <button id="nb">+ New file</button>
+    <input type="file" id="if" multiple hidden>
+    <button id="scb">Shortcuts…</button>
+    <button id="ib">Import files…</button>
+    <button id="sb">Share current file</button>
+    <button id="tg">Switch theme</button>
+  </div>
+</aside>
+<script src="app.js"></script>
+</body>
+</html>
