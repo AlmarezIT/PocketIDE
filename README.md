@@ -17,6 +17,17 @@ Mobile code editor: VS Code features, JetBrains look. Android app built with Cap
 - `www/index.html`: layout and theme.
 - Files are saved as real files in the app workspace folder. Use "Import files" to bring files in and "Share current file" to send them out.
 
+## Opening a real folder
+"Open folder…" in the Project drawer picks any folder in phone storage (Downloads, Documents, SD card) with the Android folder picker. Access is kept across launches, so the last folder and its tabs reopen.
+
+- Files are read and written in place, with autosave and a dot on tabs that have unsaved changes.
+- Nested folders: create, rename, move and delete from the ⋯ menu on each row.
+- Zip import and export for moving whole projects.
+- Files changed outside the app are detected when you return to it and offered for reload.
+- "Close folder" goes back to the private sandbox workspace.
+
+This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser.
+
 ## Inline suggestions
 Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) shows a faded suggestion. Tap it or press Tab (also the Tab key on the key bar) to accept. Rules live in `src/sug.mjs`, one list per language, easy to extend.
 

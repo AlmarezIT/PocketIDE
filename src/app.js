@@ -25,11 +25,14 @@ import {xml} from '@codemirror/lang-xml';
 import {kotlin,csharp} from '@codemirror/legacy-modes/mode/clike';
 import {Filesystem,Directory,Encoding} from '@capacitor/filesystem';
 import {Share} from '@capacitor/share';
+import {Capacitor} from '@capacitor/core';
+import {Folder} from './folder.js';
+import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
 const D={
-'index.js':`// Pocket Code sandbox
-const names = ["Ada", "Linus", "Grace"];
+ 'index.js':`// Pocket Code sandbox
+ const names = ["Ada", "Linus", "Grace"];
 
 function greet(name) {
   return "Hello, " + name + "!";
@@ -40,7 +43,7 @@ for (const n of names) {
 }
 console.log(names.length * 3.5);
 `,
-'index.html':`<!DOCTYPE html>
+ 'index.html':`<!DOCTYPE html>
 <html>
 <head>
   <link rel="stylesheet" href="style.css">
@@ -51,7 +54,7 @@ console.log(names.length * 3.5);
 </body>
 </html>
 `,
-'style.css':`body {
+ 'style.css':`body {
   font-family: sans-serif;
   background: #1e1f22;
   color: #dfe1e5;
@@ -62,15 +65,15 @@ h1 {
   color: #56a8f5;
 }
 `,
-'notes.py':`# Python highlighting works too
+ 'notes.py':`# Python highlighting works too
 def total(items):
     return sum(items)
 
 print(total([1, 2, 3]))
 `,
-'README.md':`# Sandbox
+ 'README.md':`# Sandbox
 
-Tap Run on a .js or .html file.
+Tap Run on a .js or .html file. Use "Open folder" to edit files in phone storage.
 `};
 const EXT={js:'js',mjs:'js',jsx:'js',ts:'js',tsx:'js',py:'py',html:'html',htm:'html',css:'css',json:'json',md:'md',java:'java',kt:'kt',kts:'kt',c:'cpp',h:'cpp',cpp:'cpp',cc:'cpp',hpp:'cpp',cs:'cs',rs:'rs',go:'go',php:'php',sql:'sql',yml:'yaml',yaml:'yaml',xml:'xml',svg:'xml'};
 const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Markdown',java:'Java',kt:'Kotlin',cpp:'C/C++',cs:'C#',rs:'Rust',go:'Go',php:'PHP',sql:'SQL',yaml:'YAML',xml:'XML',txt:'Plain text'};
@@ -104,17 +107,129 @@ const theme=EditorView.theme({
  '.cm-searchMatch':{backgroundColor:'var(--sel)'}
 });
 
-// ---- storage: real files in the app workspace folder ----
-const DIR=Directory.Data,ENC=Encoding.UTF8;
-const S={files:{},open:[],active:null},cache={};
-let cur=null,dl=null,tmr;
-const rd=n=>Filesystem.readFile({path:'ws/'+n,directory:DIR,encoding:ENC}).then(r=>r.data);
-const wr=n=>Filesystem.writeFile({path:'ws/'+n,data:S.files[n],directory:DIR,encoding:ENC,recursive:true}).catch(()=>{});
-const pref=()=>{try{localStorage.setItem('pc2',JSON.stringify({open:S.open,active:S.active}))}catch(e){}};
-const sv=()=>{clearTimeout(tmr);const n=S.active;tmr=setTimeout(()=>wr(n),400)};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.active)wr(S.active)});
+// ---- state ----
+// S.files is keyed by a workspace path ("src/app.js") in folder mode, or a plain
+// file name in sandbox mode. V.nodes is the tree: path -> {id,name,path,parent,dir,...}.
+const S={files:{},open:[],active:null};
+const V={mode:'sandbox',root:null,nodes:{},dirty:new Set(),stats:{}};
+let cache={},cur=null,dl=null,tmr,bnRun=null;
+const npath=(p,n)=>p?p+'/'+n:n;
+const base=p=>p?p.slice(p.lastIndexOf('/')+1):'';
+const dirOf=p=>p&&p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 
-// ---- inline suggestions: faded ghost text, Tab or tap to accept ----
+const toast=m=>{const e=$('#to');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},2200)};
+const banner=(msg,label,fn)=>{$('#bt').textContent=msg;$('#bb').textContent=label;$('#bn').hidden=false;bnRun=fn};
+$('#bb').onclick=()=>{$('#bn').hidden=true;const f=bnRun;bnRun=null;if(f)f()};
+$('#bx').onclick=()=>{$('#bn').hidden=true;bnRun=null};
+
+// ---- sandbox backend: app-private workspace folder ----
+const DIR=Directory.Data,ENC=Encoding.UTF8;
+const rd=n=>Filesystem.readFile({path:'ws/'+n,directory:DIR,encoding:ENC}).then(r=>r.data);
+
+// ---- unified storage API ----
+const F={
+  async read(path){
+    if(V.mode==='folder'){
+      const n=V.nodes[path];if(!n)throw new Error('No such file');
+      const r=await Folder.read({id:n.id});
+      V.stats[path]={mtime:r.mtime||0,size:r.size||0};
+      return r.data;
+    }
+    return await rd(path);
+  },
+  async write(path,data){
+    if(V.mode==='folder'){
+      const n=V.nodes[path];if(!n)throw new Error('No such file');
+      const r=await Folder.write({id:n.id,data});
+      V.stats[path]={mtime:r.mtime||0,size:r.size||0};
+      n.mtime=r.mtime||0;n.size=r.size||0;
+      return r;
+    }
+    await Filesystem.writeFile({path:'ws/'+path,data,directory:DIR,encoding:ENC,recursive:true});
+    return {};
+  },
+  async stat(path){
+    if(V.mode!=='folder')return null;
+    const n=V.nodes[path];if(!n)return null;
+    const r=await Folder.stat({id:n.id});
+    return {mtime:r.mtime||0,size:r.size||0};
+  },
+  async create(parent,name,dir){
+    if(V.mode==='folder'){
+      const r=await Folder.create({parentId:V.nodes[parent].id,name,dir:!!dir});
+      return r;
+    }
+    const path=npath(parent,name);
+    await Filesystem.writeFile({path:'ws/'+path,data:'',directory:DIR,encoding:ENC,recursive:true});
+    return {id:path,name,dir:false,mtime:0,size:0};
+  },
+  async remove(node){
+    if(V.mode==='folder')await Folder.remove({id:node.id});
+    else if(!node.dir)await Filesystem.deleteFile({path:'ws/'+node.path,directory:DIR});
+  }
+};
+
+// ---- tree loading ----
+async function loadKids(p){
+  const pn=V.nodes[p];if(!pn||!pn.dir)return [];
+  if(!pn.loaded){
+    if(V.mode==='folder'){
+      const {files}=await Folder.list({id:pn.id});
+      for(const f of files){
+        const path=npath(p,f.name),old=V.nodes[path];
+        if(old&&old.id===f.id){old.size=f.size||0;old.mtime=f.mtime||0}
+        else V.nodes[path]={id:f.id,name:f.name,path,parent:p,dir:!!f.dir,size:f.size||0,mtime:f.mtime||0,loaded:false,expanded:false};
+      }
+    }
+    pn.loaded=true;
+  }
+  return kidsOf(p);
+}
+const kidsOf=p=>Object.values(V.nodes).filter(n=>n.parent===p&&n.path!=='');
+function addNode(parent,r){
+  const path=npath(parent,r.name);
+  if(V.nodes[path])return V.nodes[path];
+  V.nodes[path]={id:r.id||path,name:r.name,path,parent,dir:!!r.dir,size:r.size||0,mtime:r.mtime||0,loaded:false,expanded:false};
+  return V.nodes[path];
+}
+async function refresh(p){const n=V.nodes[p];if(n){n.loaded=false;await loadKids(p)}}
+async function ensurePath(path){
+  const parts=path.split('/');let p='';
+  for(const part of parts){if(!V.nodes[npath(p,part)])await loadKids(p);p=npath(p,part)}
+  return V.nodes[path]||null;
+}
+
+async function mount(root){
+  V.mode='folder';V.root={id:root.id,name:root.name||'folder'};V.nodes={};
+  V.nodes['']={id:root.id,name:root.name||'folder',path:'',parent:null,dir:true,loaded:false,expanded:true,size:0,mtime:0};
+  S.files={};S.open=[];S.active=null;cache={};V.dirty.clear();V.stats={};
+  await loadKids('');
+}
+
+async function sandbox(){
+  V.mode='sandbox';V.root={id:null,name:'sandbox'};V.nodes={};
+  S.files={};S.open=[];S.active=null;cache={};V.dirty.clear();V.stats={};
+  let l=null;
+  try{l=(await Filesystem.readdir({path:'ws',directory:DIR})).files.map(f=>f.name)}catch(e){}
+  if(!l||!l.length){
+    l=Object.keys(D);
+    for(const n of l){S.files[n]=D[n];await F.write(n,D[n])}
+  }else for(const n of l)try{S.files[n]=await rd(n)}catch(e){}
+  for(const n of l)V.nodes[n]={id:n,name:n,path:n,parent:'',dir:false,loaded:true,expanded:false,size:0,mtime:0};
+}
+
+// ---- prefs ----
+function savePref(){
+  try{
+    localStorage.setItem('pc3',JSON.stringify({
+      open:S.open,active:S.active,mode:V.mode,
+      expanded:Object.values(V.nodes).filter(n=>n.path&&n.dir&&n.expanded).map(n=>n.path)
+    }))
+  }catch(e){}
+}
+function readPref(){try{return JSON.parse(localStorage.getItem('pc3'))||{}}catch(e){return{}}}
+
+// ---- inline suggestions ----
 class Ghost extends WidgetType{
   constructor(t){super();this.t=t}
   eq(o){return o.t===this.t}
@@ -138,29 +253,39 @@ const sgF=StateField.define({
 // ---- editor ----
 const ext=n=>[lineNumbers(),highlightActiveLine(),highlightActiveLineGutter(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),syntaxHighlighting(hs),theme,sgF,Prec.highest(keymap.of([{key:'Tab',run:accept}])),
  keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
- EditorView.updateListener.of(u=>{if(u.docChanged){S.files[S.active]=u.state.doc.toString();sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
-const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder('No file open. Pick one from the Project drawer.')]});
+ EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){S.files[S.active]=u.state.doc.toString();if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
+const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder('No file open. Pick a file from the Project drawer, or open a folder.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
+const sv=()=>{clearTimeout(tmr);const n=S.active;if(n==null)return;tmr=setTimeout(()=>wr(n),400)};
+async function wr(n){
+  try{await F.write(n,S.files[n]);if(V.dirty.delete(n))tabState()}
+  catch(e){if(!V.dirty.has(n)){V.dirty.add(n);tabState()}toast('Save failed: '+base(n))}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.active)wr(S.active)});
+
 function status(s){s=s||view.state;const h=s.selection.main.head,l=s.doc.lineAt(h);$('#pos').textContent=l.number+':'+(h-l.from+1)}
 function load(){
   if(cur&&S.files[cur]!==undefined)cache[cur]=view.state;
   cur=S.active;
-  if(cur){if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});view.setState(cache[cur])}
-  else view.setState(empty());
-  tabs();tree();status();pref();
+  if(cur!=null&&S.files[cur]!==undefined){
+    if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
+    view.setState(cache[cur]);
+  }else view.setState(empty());
+  tabs();tree();status();savePref();
 }
 function ins(s,back){
   if(!S.active)return;view.focus();const r=view.state.selection.main;
   view.dispatch({changes:{from:r.from,to:r.to,insert:s},selection:{anchor:r.from+s.length-(back||0)},userEvent:'input.type',scrollIntoView:true});
 }
 
-// ---- tabs, drawer, files ----
+// ---- tabs ----
 function tabs(){
   const tb=$('#tabs');tb.innerHTML='';
   S.open.forEach(n=>{
     const d=document.createElement('div');d.className='tab'+(n===S.active?' on':'');
-    d.innerHTML=icon(n)+'<span></span><button>×</button>';
-    d.children[1].textContent=n;d.lastChild.setAttribute('aria-label','Close '+n);
+    d.innerHTML=icon(n)+'<span></span>'+(V.dirty.has(n)?'<em class="dt">●</em>':'')+'<button>×</button>';
+    d.children[1].textContent=base(n);d.title=n;
+    d.lastChild.setAttribute('aria-label','Close '+base(n));
     d.onclick=()=>openF(n);d.lastChild.onclick=e=>{e.stopPropagation();closeF(n)};
     tb.appendChild(d);
   });
@@ -168,25 +293,55 @@ function tabs(){
   $('#cf').textContent=S.active||'';
   $('#lg').textContent=S.active?'UTF-8   LF   2 spaces   '+LG[kind(S.active)]:'';
 }
-function tree(){
-  const l=$('#fl');l.innerHTML='';
-  Object.keys(S.files).sort().forEach(n=>{
-    const r=document.createElement('div');r.className='row'+(n===S.active?' on':'');
-    r.innerHTML=icon(n)+'<span></span><button class="x"></button>';
-    r.children[1].textContent=n;
-    const x=r.lastChild;x.textContent=dl===n?'Delete?':'×';if(dl===n)x.classList.add('sure');
-    x.setAttribute('aria-label','Delete '+n);
-    x.onclick=e=>{e.stopPropagation();
-      if(dl===n){
-        delete S.files[n];delete cache[n];S.open=S.open.filter(o=>o!==n);
-        if(S.active===n)S.active=S.open[S.open.length-1]||null;
-        dl=null;Filesystem.deleteFile({path:'ws/'+n,directory:DIR}).catch(()=>{});load();
-      }else{dl=n;tree()}};
-    r.onclick=()=>{openF(n);drawer(0)};
-    l.appendChild(r);
+function tabState(){
+  [...$('#tabs').children].forEach((d,i)=>{
+    const on=V.dirty.has(S.open[i]),dot=d.querySelector('.dt');
+    if(on&&!dot){const em=document.createElement('em');em.className='dt';em.textContent='●';d.insertBefore(em,d.lastChild)}
+    else if(!on&&dot)dot.remove();
   });
 }
-function openF(n){if(!S.open.includes(n))S.open.push(n);S.active=n;dl=null;load()}
+
+// ---- project tree ----
+function tree(){
+  const l=$('#fl');l.innerHTML='';
+  const walk=(parent,depth)=>{
+    const kids=kidsOf(parent).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name));
+    for(const n of kids){
+      const r=document.createElement('div');
+      r.className='row'+(n.path===S.active?' on':'');
+      r.style.paddingLeft=(8+depth*14)+'px';
+      r.innerHTML=(n.dir?'<span class="chev">'+(n.expanded?'▾':'▸')+'</span>':'<span class="sp"></span>')+(n.dir?'<i class="fld"></i>':icon(n.name))+'<span></span><button class="act" aria-label="Actions for '+n.name+'">⋯</button>';
+      r.children[2].textContent=n.name;
+      const act=r.lastChild;
+      act.onclick=e=>{e.stopPropagation();nodeSheet(n)};
+      r.onclick=()=>{if(n.dir)toggleDir(n.path);else{openF(n.path);drawer(0)}};
+      l.appendChild(r);
+      if(n.dir&&n.expanded)walk(n.path,depth+1);
+    }
+  };
+  walk('',0);
+  $('#wname').textContent=V.mode==='folder'?V.root.name:'sandbox workspace';
+  $('#clf').hidden=V.mode!=='folder';
+  $('#nfd').hidden=V.mode!=='folder';
+  $('#izb').hidden=V.mode!=='folder';
+  $('#ezb').hidden=false;
+}
+
+async function toggleDir(path){
+  const n=V.nodes[path];if(!n||!n.dir)return;
+  n.expanded=!n.expanded;
+  if(n.expanded){try{await loadKids(path)}catch(e){n.expanded=false;toast('Could not open folder')}}
+  tree();savePref();
+}
+
+async function openF(path){
+  const n=V.nodes[path];
+  if(n&&n.dir){toggleDir(path);return}
+  try{if(!(path in S.files))S.files[path]=await F.read(path)}
+  catch(e){toast('Could not open '+base(path));return}
+  if(!S.open.includes(path))S.open.push(path);
+  S.active=path;dl=null;load();
+}
 function closeF(n){
   const i=S.open.indexOf(n);S.open.splice(i,1);
   if(S.active===n)S.active=S.open[Math.min(i,S.open.length-1)]||null;
@@ -194,29 +349,340 @@ function closeF(n){
 }
 function drawer(o){document.body.classList.toggle('o',!!o);if(o)tree()}
 $('#menu').onclick=()=>drawer(1);$('#scrim').onclick=()=>drawer(0);
+
+// ---- folder picker + folder lifecycle ----
+async function pickFolder(){
+  drawer(0);
+  if(!Capacitor.isNativePlatform()){toast('Opening folders needs the Android app');return}
+  try{
+    const r=await Folder.pick();
+    await mount(r);
+    load();
+  }catch(e){
+    if(!/cancel/i.test(e&&e.message||''))toast('Could not open folder');
+  }
+}
+async function closeFolder(){
+  try{await Folder.forget()}catch(e){}
+  await sandbox();
+  load();
+}
+$('#of').onclick=pickFolder;
+$('#clf').onclick=()=>sheet('Close folder?',[{label:'Close and use sandbox',danger:true,run:closeFolder}]);
+
+// ---- file/folder actions ----
+function sheet(title,items){
+  $('#st').textContent=title;
+  const b=$('#si');b.innerHTML='';
+  for(const it of items){
+    const x=document.createElement('button');x.textContent=it.label;
+    if(it.danger)x.className='dgr';
+    x.onclick=()=>{closeSheet();if(it.run)it.run()};
+    b.appendChild(x);
+  }
+  $('#ss').hidden=false;$('#sh').hidden=false;
+}
+function closeSheet(){$('#ss').hidden=true;$('#sh').hidden=true}
+$('#ss').onclick=closeSheet;
+
+function prompt2(title,value){
+  return new Promise(res=>{
+    const m=$('#md');m.hidden=false;$('#mt').textContent=title;
+    const i=$('#mi');i.value=value||'';
+    const ok=$('#mo'),no=$('#mc');
+    const done=v=>{m.hidden=true;ok.onclick=no.onclick=null;i.onkeydown=null;res(v)};
+    ok.onclick=()=>done(i.value.trim()||null);
+    no.onclick=()=>done(null);
+    i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}if(e.key==='Escape')no.click()};
+    i.focus();i.select();
+  });
+}
+
+function nodeSheet(n){
+  const items=[];
+  if(n.dir&&n.path!==''){
+    items.push({label:'New file here',run:()=>newHere(n.path,false)});
+    items.push({label:'New folder here',run:()=>newHere(n.path,true)});
+  }else if(n.dir){
+    items.push({label:'New file at root',run:()=>newHere('',false)});
+    items.push({label:'New folder at root',run:()=>newHere('',true)});
+  }
+  items.push({label:'Rename',run:()=>renNode(n)});
+  if(n.path!==''&&V.mode==='folder')items.push({label:'Move to…',run:()=>moveSheet(n)});
+  if(n.path!=='')items.push({label:'Delete',danger:true,run:()=>delSheet(n)});
+  sheet(n.name,items);
+}
+
+async function newHere(parent,dir){
+  const v=await prompt2(dir?'New folder':'New file',dir?'untitled':'untitled.js');
+  if(!v)return;
+  const name=v.replace(/[\/\\]/g,'');
+  try{
+    const r=await F.create(parent,name,dir);
+    addNode(parent,r);
+    if(V.nodes[parent])V.nodes[parent].expanded=true;
+    await refresh(parent);
+    tree();
+    if(!dir)await openF(npath(parent,r.name||name));
+  }catch(e){toast('Could not create '+name)}
+}
+
+async function renNode(n){
+  const v=await prompt2('Rename '+n.name,n.name);
+  if(!v||v===n.name)return;
+  const name=v.replace(/[\/\\]/g,'');
+  const wasDir=n.dir;
+  try{
+    if(V.mode==='folder'){
+      const r=await Folder.rename({id:n.id,name});
+      n.name=r.name||name;
+      if(r.id)n.id=r.id;
+    }else{
+      await Filesystem.rename({from:'ws/'+n.path,to:'ws/'+npath(n.parent,name),directory:DIR});
+      n.name=name;
+    }
+  }catch(e){toast('Rename failed');return}
+  const old=n.path,neu=npath(n.parent,n.name);
+  repath(old,neu);
+  await refresh(n.parent);
+  if(wasDir)await rebase(neu);
+  load();
+}
+
+// SAF ids include the path, so after a folder is renamed or moved every descendant id
+// is stale. Drop them and rebuild the ones the open tabs need.
+async function rebase(path){
+  const expanded=Object.keys(V.nodes).filter(k=>k.startsWith(path+'/')&&V.nodes[k].dir&&V.nodes[k].expanded);
+  for(const k in V.nodes)if(k.startsWith(path+'/'))delete V.nodes[k];
+  const n=V.nodes[path];if(n){n.loaded=false;n.expanded=true}
+  try{await loadKids(path)}catch(e){}
+  for(const e of expanded){
+    try{const en=await ensurePath(e);if(en&&en.dir){en.expanded=true;await loadKids(e)}}catch(err){}
+  }
+  for(const p of S.open){try{await ensurePath(p)}catch(e){}}
+}
+
+function repath(oldP,newP){
+  const fix=k=>k===oldP?newP:k.startsWith(oldP+'/')?newP+k.slice(oldP.length):k;
+  const nodes={};
+  for(const k in V.nodes){
+    const n=V.nodes[k];
+    if(k==='' ){nodes['']=n;continue}
+    if(k===oldP||k.startsWith(oldP+'/')){
+      n.path=fix(k);n.parent=k===oldP?dirOf(newP):fix(n.parent);n.id=V.mode==='folder'?n.id:n.path;nodes[n.path]=n;
+    }else nodes[k]=n;
+  }
+  V.nodes=nodes;
+  const files={};for(const k in S.files)files[fix(k)]=S.files[k];S.files=files;
+  S.open=S.open.map(fix);S.active=S.active==null?null:fix(S.active);
+  const c={};for(const k in cache)c[fix(k)]=cache[k];cache=c;
+  const st={};for(const k in V.stats)st[fix(k)]=V.stats[k];V.stats=st;
+  V.dirty=new Set([...V.dirty].map(fix));
+}
+
+function delSheet(n){
+  sheet('Delete "'+n.name+'"?',[
+    {label:n.dir?'Delete folder and contents':'Delete',danger:true,run:()=>delNode(n)},
+    {label:'Cancel'}
+  ]);
+}
+async function delNode(n){
+  try{await rmNode(n)}
+  catch(e){toast('Delete failed');return}
+  if(V.nodes[n.parent])V.nodes[n.parent].loaded=false;
+  await refresh(n.parent);
+  load();
+}
+async function rmNode(n){
+  if(n.dir)await loadKids(n.path);
+  for(const k of kidsOf(n.path))await rmNode(k);
+  await F.remove(n);
+  await detach(n.path);
+}
+async function detach(path){
+  const drop=k=>k===path||k.startsWith(path+'/');
+  for(const k in V.nodes)if(drop(k))delete V.nodes[k];
+  for(const k in S.files)if(drop(k))delete S.files[k];
+  for(const k in cache)if(drop(k))delete cache[k];
+  for(const k of [...V.dirty])if(drop(k))V.dirty.delete(k);
+  for(const k in V.stats)if(drop(k))delete V.stats[k];
+  S.open=S.open.filter(k=>!drop(k));
+  if(S.active&&drop(S.active))S.active=S.open[S.open.length-1]||null;
+}
+
+function moveSheet(n){
+  const dirs=Object.values(V.nodes).filter(d=>d.dir&&!d.path.startsWith(n.path+'/')&&d.path!==n.path);
+  if(!dirs.length){toast('No other folder');return}
+  dirs.sort((a,b)=>a.path.localeCompare(b.path));
+  sheet('Move "'+n.name+'" to…',dirs.map(d=>({
+    label:d.path?d.path.replace(/\//g,' / '):'(root)',
+    run:()=>doMove(n,d.path)
+  })));
+}
+async function doMove(n,dest){
+  const oldPath=n.path,newPath=npath(dest,n.name);
+  try{
+    await loadKids(dest);
+    let moved=true;
+    try{await Folder.move({id:n.id,srcParentId:V.nodes[n.parent].id,targetParentId:V.nodes[dest].id})}
+    catch(e){moved=false}
+    if(!moved){
+      await copyNode(n,dest,n.name);
+      await delNode(n);
+      toast('Moved (copy + delete)');
+      return;
+    }
+    repath(oldPath,newPath);
+    await refresh(dest);
+    if(n.dir)await rebase(newPath);
+    load();
+  }catch(e){toast('Move failed')}
+}
+async function copyNode(n,destParent,name){
+  if(n.dir){
+    const r=await Folder.create({parentId:V.nodes[destParent].id,name,dir:true});
+    const dest=npath(destParent,r.name||name);
+    await refresh(destParent);
+    await loadKids(n.path);
+    for(const k of kidsOf(n.path))await copyNode(k,dest,k.name);
+  }else{
+    const d=(await Folder.read({id:n.id})).data;
+    const r=await Folder.create({parentId:V.nodes[destParent].id,name,dir:false});
+    await Folder.write({id:r.id,data:d});
+  }
+}
+
+// ---- new file via drawer input ----
 $('#nb').onclick=()=>{const i=$('#nf');i.hidden=false;i.value='';i.focus()};
 $('#nf').onkeydown=async e=>{
   if(e.key!=='Enter')return;
-  const n=e.target.value.trim().replace(/[\/\\]/g,'');if(!n)return;
-  if(!(n in S.files)){S.files[n]='';await wr(n)}
-  e.target.hidden=true;openF(n);drawer(0);
+  const name=e.target.value.trim().replace(/[\/\\]/g,'');if(!name)return;
+  e.target.hidden=true;
+  try{
+    const path=npath('',name);
+    if(V.nodes[path]){await openF(path)}
+    else{
+      const r=await F.create('',name,false);
+      addNode('',r);
+      await refresh('');
+      await openF(npath('',r.name||name));
+    }
+    drawer(0);
+  }catch(err){toast('Could not create file')}
 };
+$('#nfd').onclick=()=>newHere('',true);
+
+// ---- import / export ----
 $('#ib').onclick=()=>$('#if').click();
 $('#if').onchange=async e=>{
   const fs=[...e.target.files];let first=null;
-  for(const f of fs){S.files[f.name]=await f.text();delete cache[f.name];await wr(f.name);first=first||f.name}
-  e.target.value='';if(first){openF(first);drawer(0)}
+  for(const f of fs){
+    const data=await f.text();
+    try{
+      let p;
+      const existing=V.nodes[npath('',f.name)];
+      if(existing&&!existing.dir)p=existing.path;
+      else p=addNode('',await F.create('',f.name,false)).path;
+      S.files[p]=data;await F.write(p,data);V.dirty.delete(p);
+      await refresh('');
+      first=first||p;
+    }catch(err){toast('Import failed for '+f.name)}
+  }
+  e.target.value='';
+  if(first){await openF(first);drawer(0)}else tree();
 };
+
 $('#sb').onclick=async()=>{
   const n=S.active;if(!n)return;
   try{
-    await Filesystem.writeFile({path:n,data:S.files[n],directory:Directory.Cache,encoding:ENC});
-    const {uri}=await Filesystem.getUri({path:n,directory:Directory.Cache});
-    await Share.share({title:n,files:[uri]});
+    const name=base(n);
+    await Filesystem.writeFile({path:name,data:S.files[n],directory:Directory.Cache,encoding:ENC});
+    const {uri}=await Filesystem.getUri({path:name,directory:Directory.Cache});
+    await Share.share({title:name,files:[uri]});
   }catch(e){
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([S.files[n]]));a.download=n;a.click();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([S.files[n]]));a.download=base(n);a.click();
   }
 };
+
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+$('#ezb').onclick=exportZip;
+async function exportZip(){
+  drawer(0);
+  try{
+    const files={};
+    if(V.mode==='folder'){
+      const walk=async p=>{
+        for(const k of await loadKids(p)){
+          if(k.dir)await walk(k.path);
+          else files[k.path]=strToU8(await F.read(k.path));
+        }
+      };
+      await walk('');
+    }else{
+      for(const k in S.files)files[k]=strToU8(S.files[k]);
+    }
+    const names=Object.keys(files);
+    if(!names.length){toast('Nothing to export');return}
+    const z=zipSync(files,{level:6});
+    await Filesystem.writeFile({path:'pocket-project.zip',data:b64(z),directory:Directory.Cache,recursive:true});
+    const {uri}=await Filesystem.getUri({path:'pocket-project.zip',directory:Directory.Cache});
+    await Share.share({title:'pocket-project.zip',files:[uri]});
+  }catch(e){toast('Export failed')}
+}
+$('#izb').onclick=()=>$('#iz').click();
+$('#iz').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const entries=unzipSync(new Uint8Array(await f.arrayBuffer()));
+    for(const p of Object.keys(entries)){
+      if(p.endsWith('/')||p.startsWith('__MACOSX'))continue;
+      const u=entries[p];
+      const segs=p.split('/').filter(Boolean);
+      if(segs.some(s=>s==='..'||s==='.'))continue;
+      let parent='';
+      for(const d of segs.slice(0,-1)){
+        const dp=npath(parent,d),ex=V.nodes[dp];
+        if(ex&&ex.dir){parent=dp;continue}
+        const r=await F.create(parent,d,true);
+        addNode(parent,r);
+        parent=npath(parent,r.name||d);
+      }
+      const name=segs[segs.length-1],path=npath(parent,name);
+      const ex=V.nodes[path];
+      if(ex&&!ex.dir){S.files[path]=strFromU8(u);await F.write(path,S.files[path]);V.dirty.delete(path)}
+      else{
+        const r=await F.create(parent,name,false);
+        addNode(parent,r);
+        const q=npath(parent,r.name||name);S.files[q]=strFromU8(u);await F.write(q,S.files[q]);V.dirty.delete(q);
+      }
+    }
+    for(const k in V.nodes)if(V.nodes[k].dir)V.nodes[k].loaded=false;
+    await loadKids('');
+    tree();toast('Imported zip');
+  }catch(err){toast('Import failed')}
+};
+
+// ---- external changes ----
+async function checkDisk(){
+  if(V.mode!=='folder'||!S.active)return;
+  let st;try{st=await F.stat(S.active)}catch(e){return}
+  const old=V.stats[S.active];if(!st||!old)return;
+  if(st.mtime===old.mtime&&st.size===old.size)return;
+  if(V.dirty.has(S.active))banner('Changed on disk. Reload and lose your edits?','Reload',()=>reloadDisk(S.active));
+  else await reloadDisk(S.active);
+}
+async function reloadDisk(path){
+  try{
+    const d=await F.read(path);
+    const wasActive=S.active===path;
+    S.files[path]=d;delete cache[path];
+    if(wasActive){cur=null;load()}else tabs();
+    toast('Reloaded '+base(path));
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDisk()});
+
+// ---- theme ----
 $('#tg').onclick=()=>{
   const r=document.documentElement,c=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   r.dataset.theme=c==='dark'?'light':'dark';
@@ -224,7 +690,7 @@ $('#tg').onclick=()=>{
 };
 try{const th=localStorage.getItem('pocketcode1t');if(th)document.documentElement.dataset.theme=th}catch(e){}
 
-// ---- key bar, find, run ----
+// ---- key bar ----
 const K=[['⚡'],['Tab','  '],['(','()',1],[')',')'],['{','{}',1],['}','}'],['[','[]',1],[']',']'],['<','<'],['>','>'],['"','""',1],["'","''",1],[';',';'],['=','='],['/','/'],['↶'],['↷']];
 const kb=$('#keys');
 K.forEach(([l,s,b])=>{
@@ -234,6 +700,8 @@ K.forEach(([l,s,b])=>{
   kb.appendChild(e);
 });
 kb.onpointerdown=e=>e.preventDefault();
+
+// ---- shortcuts panel ----
 const sc=$('#sc');
 function shortcuts(){drawer(0);sc.hidden=false;$('#sq').value='';listSC()}
 function listSC(){
@@ -250,6 +718,8 @@ function insSnip(t){
   view.focus();view.dispatch({changes:{from:r.from,to:r.to,insert:e.text},selection:{anchor:r.from+e.cur},userEvent:'input.type',scrollIntoView:true});
 }
 $('#scb').onclick=shortcuts;$('#sx').onclick=()=>{sc.hidden=true};$('#sq').oninput=listSC;
+
+// ---- find ----
 function find(d){
   const q=$('#fq').value;if(!q||!S.active){$('#fc').textContent='';return}
   view.dispatch({effects:setSearchQuery.of(new SearchQuery({search:q}))});
@@ -262,18 +732,28 @@ $('#fx').onclick=()=>{$('#fd').hidden=true};
 $('#fq').oninput=()=>find(0);
 $('#fq').onkeydown=e=>{if(e.key==='Enter')find(1)};
 $('#fn').onclick=()=>find(1);$('#fp').onclick=()=>find(-1);
+
+// ---- run ----
+const refFile=(ref,basePath)=>{
+  if(S.files[ref]!==undefined)return S.files[ref];
+  const p=npath(dirOf(basePath),ref.replace(/^\.\//,''));
+  if(S.files[p]!==undefined)return S.files[p];
+  const name=ref.split('/').pop();
+  const hit=Object.keys(S.files).find(k=>k===name||k.endsWith('/'+name));
+  return hit?S.files[hit]:null;
+};
 function run(){
   const n=S.active;if(!n)return;
   const k=kind(n),ro=$('#ro'),rf=$('#rf');
-  $('#rn').hidden=false;$('#rt').textContent=n;rf.hidden=true;ro.hidden=false;
+  $('#rn').hidden=false;$('#rt').textContent=base(n);rf.hidden=true;ro.hidden=false;
   if(k==='js'){
     const out=[],f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
     try{new Function('console',S.files[n])({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
     ro.textContent=(out.join('\n')||'(no output)')+'\n\nProcess finished';
   }else if(k==='html'){
     const h=S.files[n]
-      .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>p in S.files?'<style>'+S.files[p]+'</style>':m)
-      .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>p in S.files?'<script>'+S.files[p]+'<\/script>':m);
+      .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
+      .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
     ro.hidden=true;rf.hidden=false;rf.srcdoc=h;
   }else ro.textContent='Run works with .js and .html files.';
 }
@@ -283,13 +763,31 @@ if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollT
 
 // ---- start ----
 (async()=>{
-  let l=null;
-  try{l=(await Filesystem.readdir({path:'ws',directory:DIR})).files.map(f=>f.name)}catch(e){}
-  if(!l||!l.length){S.files={...D};await Promise.all(Object.keys(D).map(wr))}
-  else for(const n of l)try{S.files[n]=await rd(n)}catch(e){}
-  let p={};try{p=JSON.parse(localStorage.getItem('pc2'))||{}}catch(e){}
-  S.open=(p.open||['index.js']).filter(n=>n in S.files);
-  S.active=p.active in S.files?p.active:S.open[0]||null;
-  if(S.active&&!S.open.includes(S.active))S.open.push(S.active);
+  let folder=null;
+  if(Capacitor.isNativePlatform()){try{folder=await Folder.current()}catch(e){}}
+  if(folder&&folder.id){
+    try{await mount(folder)}
+    catch(e){folder=null;await sandbox();toast('Folder access lost — using sandbox')}
+  }else await sandbox();
+
+  const p=readPref();
+  if(V.mode==='folder'){
+    for(const e of p.expanded||[]){
+      try{const n=await ensurePath(e);if(n&&n.dir){n.expanded=true;await loadKids(n.path)}}catch(err){}
+    }
+    S.open=[];S.active=null;
+    for(const path of p.open||[]){
+      try{if(await ensurePath(path))S.open.push(path)}catch(err){}
+    }
+    for(const path of S.open){
+      if(!(path in S.files)){try{S.files[path]=await F.read(path)}catch(err){}}
+    }
+    S.active=p.active&&S.open.includes(p.active)?p.active:S.open[0]||null;
+  }else{
+    S.open=(p.open||['index.js']).filter(n=>n in S.files);
+    S.active=p.active in S.files?p.active:S.open[0]||null;
+    if(S.active&&!S.open.includes(S.active))S.open.push(S.active);
+    if(!S.open.length&&S.files['index.js'])S.open=['index.js'],S.active='index.js';
+  }
   load();
 })();

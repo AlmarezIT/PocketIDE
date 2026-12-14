@@ -35,17 +35,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 .fd span{color:var(--dm);font-size:11px;min-width:54px;text-align:center}
 .fd button{width:32px;height:32px;border-radius:6px;font-size:16px}
 .ed{flex:1;display:flex;min-height:0;background:var(--bg)}
-.gut{width:42px;flex:none;overflow:hidden;color:var(--gu);font:12px/20px var(--mono);text-align:right;border-right:1px solid var(--ln)}
-#gn{padding:8px 8px 0 0;white-space:pre}
-.cv{flex:1;position:relative;overflow:hidden;min-width:0}
-#ly{position:absolute;left:0;top:0;min-width:100%}
-#cl{position:absolute;left:0;top:8px;height:20px;width:100000px;background:var(--cl)}
-#pre,#ta{font:14px/20px var(--mono);padding:8px 12px 8px 8px;white-space:pre;tab-size:2;letter-spacing:0}
-#pre{position:relative;pointer-events:none;color:var(--fg)}
-#ta{position:absolute;inset:0;width:100%;height:100%;border:0;outline:0;resize:none;overflow:auto;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--fg);padding-bottom:50%}
-#ta::selection{background:var(--sel)}
-#ta::placeholder{-webkit-text-fill-color:var(--dm);font-family:var(--ui)}
-.kw{color:var(--kw)}.st{color:var(--st)}.nu{color:var(--nu)}.co{color:var(--co);font-style:italic}.fn{color:var(--fn)}.tg{color:var(--tg)}.pr{color:var(--pr)}
+#ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 .rn{height:38%;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--ln)}
 .rh{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 2px 12px;background:var(--pn);color:var(--dm);border-bottom:1px solid var(--ln)}
 .rh b{color:var(--fg);font-weight:500}.rh button{width:30px;height:30px;font-size:16px}
@@ -60,12 +50,17 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .dh{padding:14px 14px 10px;font-weight:600;font-size:14px}.dh small{display:block;font-weight:400;color:var(--dm);font-size:12px;margin-top:2px}
 #fl{flex:1;overflow:auto}
-.row{display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;height:42px;cursor:pointer}
+.row{display:flex;align-items:center;gap:8px;padding:0 4px 0 14px;height:42px;cursor:pointer}
 .row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.on{background:var(--sel)}
-.row .x{min-width:30px;height:30px;border-radius:6px;color:var(--dm);font-size:16px;padding:0 6px}
-.row .x.sure{color:#E55765;font-size:12px;font-weight:600}
-.da{border-top:1px solid var(--ln);padding:8px;display:flex;flex-direction:column;gap:6px}
+.row .chev{width:14px;flex:none;color:var(--dm);font-size:11px;text-align:center}
+.row .sp{width:14px;flex:none}
+.row .act{min-width:32px;height:32px;border-radius:6px;color:var(--dm);font-size:16px;padding:0}
+.row .act:active,.row .chev:active{background:var(--ln)}
+.fld{width:15px;height:11px;flex:none;border-radius:2px;background:var(--gu);position:relative;margin-top:1px}
+.fld::before{content:"";position:absolute;left:0;top:-4px;width:7px;height:5px;border-radius:2px 2px 0 0;background:inherit}
+.dt{font:10px/14px var(--ui);font-style:normal;color:var(--ac);flex:none}
+.da{border-top:1px solid var(--ln);padding:8px;display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto}
 .da button{height:38px;border-radius:8px;text-align:left;padding:0 10px}
 .da button:active{background:var(--ln)}
 .da input{height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ac);background:var(--bg);color:var(--fg);font:14px var(--mono)}
@@ -73,6 +68,24 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .ghost{color:var(--dm);font-style:italic;background:var(--sel);border-radius:4px;white-space:pre;opacity:.8}.ghost::before{content:"⇥ ";font-style:normal;color:var(--ac)}
 .sc{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.sc input{margin:8px;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}#sg{flex:1;overflow:auto}.si{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln);align-items:baseline;cursor:pointer}.si:active{background:var(--sel)}.si b{font:500 13px var(--mono);color:var(--ac);min-width:96px}.si span{font:12px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.bn{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:12px}
+.bn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bn button{height:28px;padding:0 10px;border-radius:6px;flex:none}
+.bn #bb{background:var(--ac);color:#fff}
+.ss{position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:8}
+.sh{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--pn);border-top:1px solid var(--ln);border-radius:14px 14px 0 0;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;max-height:70vh}
+.sh b{font-size:13px;padding:4px 6px 8px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#si{overflow:auto}
+#si button{display:block;width:100%;text-align:left;padding:12px;border-radius:8px;font-size:14px}
+#si button:active{background:var(--ln)}
+#si button.dgr{color:#E55765}
+.md{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}
+.mbox{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px}
+.mbox input{height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ac);background:var(--bg);color:var(--fg);font:14px var(--mono)}
+.mrow{display:flex;justify-content:flex-end;gap:8px}
+.mrow button{height:36px;padding:0 14px;border-radius:8px}
+.mrow .pri{background:var(--ac);color:#fff}
+.to{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--pn);border:1px solid var(--ln);color:var(--fg);padding:8px 14px;border-radius:8px;z-index:12;font-size:12px;max-width:84vw;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
@@ -88,6 +101,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   <span id="fc"></span>
   <button id="fp" aria-label="Previous match">↑</button><button id="fn" aria-label="Next match">↓</button><button id="fx" aria-label="Close find">×</button>
 </div>
+<div class="bn" id="bn" hidden><span id="bt"></span><button id="bb">Reload</button><button id="bx" aria-label="Dismiss">×</button></div>
 <main class="ed"><div id="ed"></div></main>
 <section class="rn" id="rn" hidden>
   <div class="rh"><span>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel">×</button></div>
@@ -99,18 +113,28 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 <section class="sc" id="sc" hidden><div class="rh"><span><b>Shortcuts</b> · <span id="sl"></span></span><button id="sx" aria-label="Close shortcuts">×</button></div><input id="sq" placeholder="Filter, e.g. sout, for, print" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Filter shortcuts"><div id="sg"></div></section>
 <div class="scrim" id="scrim"></div>
 <aside class="dr" id="dr">
-  <div class="dh">Project<small>sandbox</small></div>
+  <div class="dh">Project<small id="wname">sandbox workspace</small></div>
   <div id="fl"></div>
   <div class="da">
+    <button id="of">Open folder…</button>
+    <button id="clf" hidden>Close folder</button>
     <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
     <button id="nb">+ New file</button>
+    <button id="nfd" hidden>+ New folder</button>
     <input type="file" id="if" multiple hidden>
+    <input type="file" id="iz" accept=".zip,application/zip" hidden>
     <button id="scb">Shortcuts…</button>
     <button id="ib">Import files…</button>
+    <button id="izb" hidden>Import zip…</button>
+    <button id="ezb">Export zip…</button>
     <button id="sb">Share current file</button>
     <button id="tg">Switch theme</button>
   </div>
 </aside>
+<div class="ss" id="ss" hidden></div>
+<section class="sh" id="sh" hidden><b id="st"></b><div id="si"></div></section>
+<div class="md" id="md" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
+<div class="to" id="to" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
