@@ -297,7 +297,8 @@ const searchHi=ViewPlugin.fromClass(class{
 const keyF=Prec.highest(keymap.of([
   {key:'Mod-f',run:()=>{findOpen();return true}},
   {key:'Mod-p',run:()=>{quickOpen();return true}},
-  {key:'Mod-Shift-f',run:()=>{openFindFiles();return true}},
+  {key:'Mod-Shift-f',run:()=>{openFindFiles(false);return true}},
+  {key:'Mod-Shift-h',run:()=>{openFindFiles(true);return true}},
   {key:'Mod-g',run:()=>{goLine();return true}},
   {key:'Mod-/',run:toggleComment},
   {key:'Alt-ArrowUp',run:moveLineUp},
@@ -918,23 +919,17 @@ async function quickOpen(){
   renderQK($('#qkq').value);
   $('#qkq').focus();
 }
-function openFindFiles(){
+function openFindFiles(replace){
   drawer(0);
   $('#ff').hidden=false;$('#ffl').innerHTML='';$('#ffs').textContent='';
-  $('#ffq').focus();$('#ffq').select();
+  if(replace){$('#ffz').focus();$('#ffz').select()}
+  else{$('#ffq').focus();$('#ffq').select()}
 }
-async function runFindFiles(){
-  const q=$('#ffq').value.trim();
-  if(!q)return;
-  const cs=$('#ffc').getAttribute('aria-pressed')==='true';
-  const token=++ffToken,box=$('#ffl');
-  box.innerHTML='';$('#ffs').textContent='Searching…';
-  let files=[];try{files=await workspaceFiles()}catch(e){}
-  if(token!==ffToken)return;
+async function collectHits(q,cs){
   const needle=cs?q:q.toLowerCase(),hits=[];
   let skipped=0;
+  let files=[];try{files=await workspaceFiles()}catch(e){}
   for(const f of files){
-    if(token!==ffToken)return;
     if(f.size>MAX_SEARCH){skipped++;continue}
     let data;try{data=await readIndexed(f)}catch(e){continue}
     if(data.indexOf('\u0000')!==-1){skipped++;continue}
@@ -953,10 +948,76 @@ async function runFindFiles(){
     }
     if(hits.length>=MAX_HITS)break;
   }
+  return {hits,skipped,files:files.length};
+}
+async function runFindFiles(){
+  const q=$('#ffq').value.trim();
+  if(!q)return;
+  const cs=$('#ffc').getAttribute('aria-pressed')==='true';
+  const token=++ffToken;
+  $('#ffl').innerHTML='';$('#ffs').textContent='Searching…';
+  let res;try{res=await collectHits(q,cs)}catch(e){res={hits:[],skipped:0}}
   if(token!==ffToken)return;
-  const nFiles=new Set(hits.map(h=>h.f.path)).size;
-  $('#ffs').textContent=hits.length?(hits.length>=(MAX_HITS)?MAX_HITS+'+':hits.length)+' in '+nFiles+(nFiles===1?' file':' files')+(skipped?' · '+skipped+' skipped':''):'No results';
+  const hits=res.hits,nFiles=new Set(hits.map(h=>h.f.path)).size;
+  $('#ffs').textContent=hits.length?(hits.length>=(MAX_HITS)?MAX_HITS+'+':hits.length)+' in '+nFiles+(nFiles===1?' file':' files')+(res.skipped?' · '+res.skipped+' skipped':''):'No results';
   renderFF(hits);
+}
+async function countAll(q,cs){
+  const needle=cs?q:q.toLowerCase(),files=[];
+  let total=0;
+  let all=[];try{all=await workspaceFiles()}catch(e){}
+  for(const f of all){
+    if(f.size>MAX_SEARCH)continue;
+    let data;try{data=await readIndexed(f)}catch(e){continue}
+    if(data.indexOf('\u0000')!==-1)continue;
+    const hay=cs?data:data.toLowerCase();
+    let n=0,at=0;
+    while((at=hay.indexOf(needle,at))!==-1){n++;at+=needle.length||1}
+    if(n){total+=n;files.push(f)}
+  }
+  return {total,files};
+}
+function replaceText(data,q,repl,cs){
+  const needle=cs?q:q.toLowerCase(),hay=cs?data:data.toLowerCase();
+  let out='',i=0,at,n=0;
+  while((at=hay.indexOf(needle,i))!==-1){out+=data.slice(i,at)+repl;i=at+needle.length;n++}
+  return {data:n?out+data.slice(i):data,n};
+}
+function replaceAllFiles(){
+  const q=$('#ffq').value.trim(),repl=$('#ffz').value;
+  if(!q)return;
+  const cs=$('#ffc').getAttribute('aria-pressed')==='true';
+  $('#ffs').textContent='Counting…';
+  countAll(q,cs).then(c=>{
+    if(!c.total){$('#ffs').textContent='No matches';toast('No matches to replace');return}
+    const nf=c.files.length;
+    $('#ffs').textContent=c.total+' matches in '+nf+(nf===1?' file':' files');
+    sheet('Replace '+c.total+' '+(c.total===1?'match':'matches')+' in '+nf+(nf===1?' file':' files')+'?',[
+      {label:'Replace all',danger:true,run:()=>doReplace(q,repl,cs,c.files)},
+      {label:'Cancel'}
+    ]);
+  }).catch(()=>{$('#ffs').textContent='Search failed'});
+}
+async function doReplace(q,repl,cs,files){
+  let n=0,bad=0;const changed=new Set();
+  for(const f of files){
+    try{
+      const data=f.path in S.files?S.files[f.path]:await readIndexed(f);
+      const out=replaceText(data,q,repl,cs);
+      if(!out.n)continue;
+      n+=out.n;changed.add(f.path);
+      if(f.path in S.files){
+        S.files[f.path]=out.data;delete cache[f.path];V.dirty.delete(f.path);
+        await F.write(f.path,out.data);
+      }else if(V.mode==='folder')await Folder.write({id:f.id,data:out.data});
+      else await Filesystem.writeFile({path:'ws/'+f.path,data:out.data,directory:DIR,encoding:ENC});
+    }catch(e){bad++}
+  }
+  if(S.active!=null&&changed.has(S.active)){cur=null;load()}
+  else{tabs();if(S.active!=null)savePref()}
+  tabState();
+  $('#ff').hidden=true;
+  toast('Replaced '+n+' '+(n===1?'match':'matches')+(bad?' · '+bad+' failed':''));
 }
 function renderFF(hits){
   const box=$('#ffl');box.innerHTML='';
@@ -999,10 +1060,11 @@ $('#qkq').onkeydown=e=>{
   if(e.key==='Escape'){$('#qk').hidden=true;qkToken++}
   if(e.key==='Enter'){e.preventDefault();const r=$('#qkl').querySelector('.qkrow');if(r)r.click()}
 };
-$('#ffb').onclick=openFindFiles;$('#ffx').onclick=()=>{$('#ff').hidden=true;ffToken++};
+$('#ffb').onclick=()=>openFindFiles(false);$('#ffx').onclick=()=>{$('#ff').hidden=true;ffToken++};
 $('#ffc').onclick=()=>{const b=$('#ffc');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')};
-$('#ffgo').onclick=runFindFiles;
+$('#ffgo').onclick=runFindFiles;$('#ffra').onclick=replaceAllFiles;
 $('#ffq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
+$('#ffz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
 
 // ---- run ----
 const refFile=(ref,basePath)=>{

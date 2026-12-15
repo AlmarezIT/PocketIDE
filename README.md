@@ -39,6 +39,7 @@ This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/Fo
 ## Finding your way around
 - "Go to file…" (Ctrl+P) lists every file in the workspace, filtered by name or path, with nested paths shown.
 - "Find in files…" (Ctrl+Shift+F) searches text across all files. Results are grouped by file; tap one to open it at the matching line. Match case is available.
+- "Replace all" in the find-in-files panel replaces every match after a confirmation showing how many matches and files will change. Unsaved edits are included, and files are saved immediately.
 - Tooling folders (`.git`, `node_modules`, `.gradle`, `.idea`, virtualenvs, `__pycache__`) are skipped, and the walk stops at 4000 files. Files over 600 KB are not searched.
 
 ## Inline suggestions
