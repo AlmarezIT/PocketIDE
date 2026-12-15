@@ -36,6 +36,11 @@ This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/Fo
 - Key bar `//` toggles a line comment; Ctrl+/ also works with a hardware keyboard.
 - Ctrl+F opens find, Alt+Up/Down moves a line, Shift+Alt+Down duplicates it.
 
+## Finding your way around
+- "Go to file…" (Ctrl+P) lists every file in the workspace, filtered by name or path, with nested paths shown.
+- "Find in files…" (Ctrl+Shift+F) searches text across all files. Results are grouped by file; tap one to open it at the matching line. Match case is available.
+- Tooling folders (`.git`, `node_modules`, `.gradle`, `.idea`, virtualenvs, `__pycache__`) are skipped, and the walk stops at 4000 files. Files over 600 KB are not searched.
+
 ## Inline suggestions
 Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) shows a faded suggestion. Tap it or press Tab (also the Tab key on the key bar) to accept. Rules live in `src/sug.mjs`, one list per language, easy to extend.
 

@@ -80,6 +80,23 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .stg .seg button{height:36px;min-width:44px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}
 .stg .seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
 .stg input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--ac);flex:none}
+#qkl,#ffl{flex:1;overflow:auto}
+.qkrow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--ln);cursor:pointer}
+.qkrow:active{background:var(--sel)}
+.qkrow .nm{font:13px var(--mono);color:var(--fg);flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qkrow .pt{font:11px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:right}
+.ffbar{display:flex;align-items:center;gap:6px;padding:8px}
+.ffbar input{flex:1;min-width:0;margin:0;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}
+.ffbar button{height:38px;border-radius:8px;padding:0 12px;font-size:13px;flex:none}
+.ffbar button.tg{width:38px;padding:0}
+.ffbar button.tg[aria-pressed="true"]{background:var(--ac);color:#fff}
+.ffbar #ffgo{background:var(--ac);color:#fff}
+.ffh{position:sticky;top:0;padding:8px 14px;background:var(--pn);border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);font:12px var(--mono);color:var(--ac);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ffr{display:flex;gap:10px;padding:8px 14px;border-bottom:1px solid var(--ln);font:12px var(--mono);cursor:pointer}
+.ffr:active{background:var(--sel)}
+.ffr b{color:var(--dm);font-weight:400;min-width:34px;text-align:right;flex:none}
+.ffr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ffr mark{background:var(--ac);color:#fff;border-radius:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .bn{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:12px}
 .bn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,6 +157,20 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <label class="srow"><span>Line numbers &amp; folding</span><input type="checkbox" id="sn"></label>
   </div>
 </section>
+<section class="sc" id="qk" hidden>
+  <div class="rh"><span><b>Go to file</b> · <span id="qks"></span></span><button id="qkx" aria-label="Close go to file">×</button></div>
+  <input id="qkq" placeholder="Type a file name" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="File name">
+  <div id="qkl"></div>
+</section>
+<section class="sc" id="ff" hidden>
+  <div class="rh"><span><b>Find in files</b> · <span id="ffs"></span></span><button id="ffx" aria-label="Close find in files">×</button></div>
+  <div class="ffbar">
+    <input id="ffq" placeholder="Search all files" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Search all files">
+    <button id="ffc" class="tg" aria-pressed="false" aria-label="Match case">Aa</button>
+    <button id="ffgo">Search</button>
+  </div>
+  <div id="ffl"></div>
+</section>
 <div class="scrim" id="scrim"></div>
 <aside class="dr" id="dr">
   <div class="dh">Project<small id="wname">sandbox workspace</small></div>
@@ -154,6 +185,8 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <input type="file" id="iz" accept=".zip,application/zip" hidden>
     <button id="scb">Shortcuts…</button>
     <button id="glb">Go to line…</button>
+    <button id="gfb">Go to file…</button>
+    <button id="ffb">Find in files…</button>
     <button id="edb">Editor settings…</button>
     <button id="ib">Import files…</button>
     <button id="izb" hidden>Import zip…</button>
