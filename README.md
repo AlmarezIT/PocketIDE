@@ -28,6 +28,17 @@ On first launch there is no workspace: tap "Open folder…" in the middle of the
 
 This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser. Upgrading from an older build removes the old private sandbox and its demo files once, so existing installs also start clean.
 
+## Starting a project
+With a folder open, tap "+ New project…" in the drawer, enter a name and pick a template. Pocket Code creates the project folder, its starter files and the dependency/build files for that ecosystem, then opens the entry file. Templates cover every language the editor highlights:
+
+- **Web:** HTML website with linked CSS and JavaScript.
+- **Scripts:** Node.js, TypeScript, Python and PHP, with `package.json`, `tsconfig.json`, `requirements.txt` or `composer.json`.
+- **JVM:** Java with Maven (`pom.xml`, `src/main/java`, JUnit test) and Kotlin with Gradle.
+- **Compiled:** C, C++, C#, Rust and Go, with Makefiles, `Cargo.toml`, `go.mod` or a `.csproj`.
+- **Data:** SQL schema and queries, Markdown notes, JSON, YAML, XML and plain text.
+
+Every project also gets a README with its build/run commands. Dependencies are declared in the project files, but the phone editor does not download packages or run builds — install dependencies and build on a computer when you are ready.
+
 ## Editor essentials
 - Find & replace from the magnifier: match case, next/previous, replace one, replace all.
 - Code folding and line numbers, toggleable.

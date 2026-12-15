@@ -27,6 +27,7 @@ import {Filesystem,Directory,Encoding} from '@capacitor/filesystem';
 import {Share} from '@capacitor/share';
 import {Capacitor} from '@capacitor/core';
 import {Folder} from './folder.js';
+import {TEMPLATES,templateFiles,suggestName} from './templates.js';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
@@ -143,7 +144,7 @@ function resetWorkspace(){
   V.mode='none';V.root=null;V.nodes={};
   S.files={};S.open=[];S.active=null;cache={};cur=null;V.dirty.clear();V.stats={};
   $('#bn').hidden=true;bnRun=null;
-  $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;
+  $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;$('#np').hidden=true;
 }
 
 async function mount(root){
@@ -300,7 +301,7 @@ function syncModeUI(){
   $('#croot').textContent=on?V.root.name:'Pocket Code';
   $('#csep').hidden=!hasFile;
   $('#cf').hidden=!hasFile;
-  for(const id of ['#clf','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
+  for(const id of ['#clf','#npb','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
   $('#sb').hidden=!hasFile;
   $('#findb').hidden=!hasFile;
   $('#runb').hidden=!hasFile;
@@ -378,6 +379,121 @@ async function closeFolder(){
 }
 $('#of').onclick=pickFolder;$('#of2').onclick=pickFolder;
 $('#clf').onclick=()=>sheet('Close folder?',[{label:'Close folder',danger:true,run:closeFolder}]);
+
+// ---- new project ----
+let npSel='html',npBusy=false;
+const tplOf=id=>TEMPLATES.find(t=>t.id===id)||TEMPLATES[0];
+
+function tplRows(){
+  const l=$('#npt');l.innerHTML='';let group='';
+  for(const t of TEMPLATES){
+    if(t.group!==group){
+      group=t.group;
+      const h=document.createElement('div');h.className='npgroup';h.textContent=group;l.appendChild(h);
+    }
+    const b=document.createElement('button');
+    b.type='button';b.className='tpl'+(t.id===npSel?' on':'');b.dataset.id=t.id;
+    b.innerHTML=icon(t.main);
+    const info=document.createElement('span');info.className='tinfo';
+    const nm=document.createElement('b');nm.textContent=t.name;
+    const ds=document.createElement('span');ds.textContent=t.desc;
+    info.append(nm,ds);
+    const count=Object.keys(t.files).length+(t.files['README.md']?0:1);
+    const cf=document.createElement('span');cf.className='tfiles';cf.textContent=count+(count===1?' file':' files');
+    b.append(info,cf);
+    b.onclick=()=>pickTpl(t.id);
+    l.appendChild(b);
+  }
+}
+
+function pickTpl(id){
+  if(npBusy)return;
+  const prev=tplOf(npSel),next=tplOf(id),inp=$('#npn');
+  const v=inp.value.trim();
+  if(!v||v===suggestName(prev))inp.value=suggestName(next);
+  npSel=id;
+  for(const b of $('#npt').querySelectorAll('.tpl'))b.classList.toggle('on',b.dataset.id===id);
+  $('#npc').textContent='Create '+next.name;
+}
+
+function openNewProject(){
+  if(V.mode!=='folder'){toast('Open a folder first');return}
+  drawer(0);
+  npSel='html';
+  $('#nps').textContent=V.root.name;
+  $('#npn').value=suggestName(tplOf(npSel));
+  tplRows();
+  $('#npc').textContent='Create '+tplOf(npSel).name;
+  $('#npn').disabled=false;
+  $('#np').hidden=false;
+  setTimeout(()=>{const i=$('#npn');i.focus();i.select()},40);
+}
+
+function closeNewProject(){
+  $('#np').hidden=true;
+  $('#npn').blur();
+}
+
+async function writeProjectFile(base,rel,data){
+  const segs=rel.split('/');let parent=base;
+  for(const d of segs.slice(0,-1)){
+    let n=V.nodes[npath(parent,d)];
+    if(!n){
+      const r=await Folder.create({parentId:V.nodes[parent].id,name:d,dir:true});
+      n=addNode(parent,r);
+    }
+    if(!n.dir)throw new Error('Not a folder');
+    parent=n.path;
+  }
+  const fileName=segs[segs.length-1],path=npath(parent,fileName);
+  if(V.nodes[path])throw new Error('Already exists');
+  const r=await Folder.create({parentId:V.nodes[parent].id,name:fileName,dir:false});
+  const node=addNode(parent,r);
+  const w=await Folder.write({id:node.id,data});
+  node.size=w.size||0;node.mtime=w.mtime||0;
+  return node;
+}
+
+async function createProject(){
+  if(npBusy)return;
+  if(V.mode!=='folder'){closeNewProject();toast('Open a folder first');return}
+  const name=$('#npn').value.trim().replace(/[\/\\]/g,'').trim();
+  if(!name||name==='.'||name==='..'){toast('Enter a project name');$('#npn').focus();return}
+  const tpl=tplOf(npSel);
+  npBusy=true;
+  const btn=$('#npc');btn.disabled=true;btn.textContent='Creating…';
+  try{
+    await refresh('');
+    if(V.nodes[npath('',name)]){toast('"'+name+'" already exists');return}
+    const r=await Folder.create({parentId:V.nodes[''].id,name,dir:true});
+    const folder=addNode('',r);
+    folder.expanded=true;
+    const files=templateFiles(tpl,name);
+    const paths=Object.keys(files).sort((a,b)=>a.split('/').length-b.split('/').length);
+    for(const path of paths)await writeProjectFile(folder.path,path,files[path]);
+    // Re-read the project from disk so ids, sizes and names match the provider.
+    for(const k in V.nodes)if(V.nodes[k].dir)V.nodes[k].loaded=false;
+    await loadKids('');
+    V.nodes[folder.path].expanded=true;
+    await loadKids(folder.path);
+    tree();savePref();
+    await openF(npath(folder.path,tpl.main));
+    closeNewProject();drawer(0);
+    toast('Created '+tpl.name.toLowerCase());
+  }catch(e){
+    toast('Could not create project');
+  }finally{
+    npBusy=false;btn.disabled=false;btn.textContent='Create '+tpl.name;
+  }
+}
+
+$('#npb').onclick=openNewProject;
+$('#npx').onclick=closeNewProject;
+$('#npc').onclick=createProject;
+$('#npn').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();createProject()}
+  else if(e.key==='Escape')closeNewProject();
+};
 
 // ---- file/folder actions ----
 function sheet(title,items){

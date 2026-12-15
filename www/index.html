@@ -74,6 +74,20 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .da input{height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ac);background:var(--bg);color:var(--fg);font:14px var(--mono)}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 .ghost{color:var(--dm);font-style:italic;background:var(--sel);border-radius:4px;white-space:pre;opacity:.8}.ghost::before{content:"⇥ ";font-style:normal;color:var(--ac)}
+.np{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#npn{margin:10px 14px 4px;height:42px;padding:0 12px;border-radius:8px;border:1px solid var(--ac);background:var(--pn);color:var(--fg);font:14px var(--mono);flex:none}
+.nphint{margin:0 14px 8px;color:var(--dm);font-size:11px;flex:none}
+#npt{flex:1;overflow:auto;border-top:1px solid var(--ln)}
+.npgroup{padding:8px 14px 5px;background:var(--pn);border-bottom:1px solid var(--ln);color:var(--dm);font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.tpl{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;border-bottom:1px solid var(--ln)}
+.tpl:active{background:var(--ln)}.tpl.on{background:var(--sel)}
+.tpl .tinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tpl .tinfo b{font-size:14px;font-weight:500;color:var(--fg)}
+.tpl .tinfo span{font-size:11px;color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpl .tfiles{font-size:10px;color:var(--dm);flex:none}
+.npf{padding:10px 14px;border-top:1px solid var(--ln);background:var(--pn);flex:none}
+.npf button{width:100%;height:44px;border-radius:8px;background:var(--ac);color:#fff;font-size:14px;font-weight:600}
+.npf button:disabled{opacity:.55}
 .sc{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.sc input{margin:8px;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}#sg{flex:1;overflow:auto}.si{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln);align-items:baseline;cursor:pointer}.si:active{background:var(--sel)}.si b{font:500 13px var(--mono);color:var(--ac);min-width:96px}.si span{font:12px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stg{padding:4px 16px;display:flex;flex-direction:column;overflow:auto}
 .stg .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--ln);font-size:14px;padding:6px 0}
@@ -145,7 +159,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   </div>
 </div>
 <div class="bn" id="bn" hidden><span id="bt"></span><button id="bb">Reload</button><button id="bx" aria-label="Dismiss">×</button></div>
-<main class="ed"><div id="ed"></div><div class="empty" id="emp" hidden><b>No folder open</b><p>Pocket Code edits files directly in a folder on your phone. Open a folder, then create files with + New file.</p><button id="of2">Open folder…</button></div></main>
+<main class="ed"><div id="ed"></div><div class="empty" id="emp" hidden><b>No folder open</b><p>Pocket Code edits files directly in a folder on your phone. Open a folder, then start a project or create a file.</p><button id="of2">Open folder…</button></div></main>
 <section class="rn" id="rn" hidden>
   <div class="rh"><span>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel">×</button></div>
   <pre id="ro"></pre>
@@ -181,6 +195,13 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   </div>
   <div id="ffl"></div>
 </section>
+<section class="np" id="np" hidden>
+  <div class="rh"><span><b>New project</b> · <span id="nps"></span></span><button id="npx" aria-label="Close new project">×</button></div>
+  <input id="npn" placeholder="Project name" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Project name">
+  <p class="nphint">Creates a new folder with starter code and dependency files.</p>
+  <div id="npt"></div>
+  <div class="npf"><button id="npc">Create project</button></div>
+</section>
 <div class="scrim" id="scrim"></div>
 <aside class="dr" id="dr">
   <div class="dh">Project<small id="wname">No folder open</small></div>
@@ -189,6 +210,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <button id="of">Open folder…</button>
     <button id="clf" hidden>Close folder</button>
     <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
+    <button id="npb" hidden>+ New project…</button>
     <button id="nb">+ New file</button>
     <button id="nfd" hidden>+ New folder</button>
     <input type="file" id="if" multiple hidden>
