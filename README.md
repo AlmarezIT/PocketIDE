@@ -28,6 +28,14 @@ Mobile code editor: VS Code features, JetBrains look. Android app built with Cap
 
 This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser.
 
+## Editor essentials
+- Find & replace from the magnifier: match case, next/previous, replace one, replace all.
+- Code folding and line numbers, toggleable.
+- "Editor settings…" in the drawer: font size 12–24, tab size 2/4/8, word wrap, line numbers & folding. Saved across launches.
+- "Go to line…" in the drawer, or Ctrl+G with a hardware keyboard.
+- Key bar `//` toggles a line comment; Ctrl+/ also works with a hardware keyboard.
+- Ctrl+F opens find, Alt+Up/Down moves a line, Shift+Alt+Down duplicates it.
+
 ## Inline suggestions
 Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) shows a faded suggestion. Tap it or press Tab (also the Tab key on the key bar) to accept. Rules live in `src/sug.mjs`, one list per language, easy to extend.
 

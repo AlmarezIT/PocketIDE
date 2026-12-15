@@ -30,10 +30,13 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 .tab.on{color:var(--fg);border-bottom-color:var(--ac);background:var(--bg)}
 .tab button{width:26px;height:26px;border-radius:6px;font-size:16px;color:var(--dm)}
 .fi{font:600 8px/14px var(--ui);font-style:normal;width:17px;height:14px;text-align:center;border-radius:3px;flex:none}
-.fd{display:flex;align-items:center;gap:4px;padding:5px 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.fd{display:flex;flex-direction:column;gap:4px;padding:5px 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.frw{display:flex;align-items:center;gap:4px}
 .fd input{flex:1;min-width:0;height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font:14px var(--mono)}
 .fd span{color:var(--dm);font-size:11px;min-width:54px;text-align:center}
-.fd button{width:32px;height:32px;border-radius:6px;font-size:16px}
+.fd button{width:32px;height:32px;border-radius:6px;font-size:16px;flex:none}
+.fd button.w{width:auto;padding:0 10px;font-size:12px}
+.fd button.tg[aria-pressed="true"]{background:var(--ac);color:#fff}
 .ed{flex:1;display:flex;min-height:0;background:var(--bg)}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 .rn{height:38%;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--ln)}
@@ -67,6 +70,16 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 .ghost{color:var(--dm);font-style:italic;background:var(--sel);border-radius:4px;white-space:pre;opacity:.8}.ghost::before{content:"⇥ ";font-style:normal;color:var(--ac)}
 .sc{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.sc input{margin:8px;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}#sg{flex:1;overflow:auto}.si{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln);align-items:baseline;cursor:pointer}.si:active{background:var(--sel)}.si b{font:500 13px var(--mono);color:var(--ac);min-width:96px}.si span{font:12px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stg{padding:4px 16px;display:flex;flex-direction:column;overflow:auto}
+.stg .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--ln);font-size:14px;padding:6px 0}
+.stg .srow>span{flex:1}
+.stg .stp{display:flex;align-items:center;gap:10px}
+.stg .stp button{width:36px;height:36px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:18px}
+.stg output{min-width:30px;text-align:center;font:14px var(--mono)}
+.stg .seg{display:flex;gap:6px}
+.stg .seg button{height:36px;min-width:44px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}
+.stg .seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.stg input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--ac);flex:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .bn{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:12px}
 .bn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -97,9 +110,16 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 </header>
 <nav class="tabs" id="tabs"></nav>
 <div class="fd" id="fd" hidden>
-  <input id="fq" placeholder="Find in file" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Find in file">
-  <span id="fc"></span>
-  <button id="fp" aria-label="Previous match">↑</button><button id="fn" aria-label="Next match">↓</button><button id="fx" aria-label="Close find">×</button>
+  <div class="frw">
+    <input id="fq" placeholder="Find in file" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Find in file">
+    <button id="fm" class="tg" aria-pressed="false" aria-label="Match case">Aa</button>
+    <span id="fc"></span>
+    <button id="fp" aria-label="Previous match">↑</button><button id="fn" aria-label="Next match">↓</button><button id="fx" aria-label="Close find">×</button>
+  </div>
+  <div class="frw">
+    <input id="fz" placeholder="Replace with" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Replace with">
+    <button id="fr1" class="w">Replace</button><button id="fra" class="w">All</button>
+  </div>
 </div>
 <div class="bn" id="bn" hidden><span id="bt"></span><button id="bb">Reload</button><button id="bx" aria-label="Dismiss">×</button></div>
 <main class="ed"><div id="ed"></div></main>
@@ -111,6 +131,15 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 <div class="keys" id="keys"></div>
 <footer class="sb"><span id="pos">1:1</span><span id="lg"></span></footer>
 <section class="sc" id="sc" hidden><div class="rh"><span><b>Shortcuts</b> · <span id="sl"></span></span><button id="sx" aria-label="Close shortcuts">×</button></div><input id="sq" placeholder="Filter, e.g. sout, for, print" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Filter shortcuts"><div id="sg"></div></section>
+<section class="sc" id="es" hidden>
+  <div class="rh"><span><b>Editor settings</b></span><button id="ex" aria-label="Close settings">×</button></div>
+  <div class="stg">
+    <div class="srow"><span>Font size</span><div class="stp"><button id="fminus" aria-label="Smaller font">−</button><output id="fsv">14</output><button id="fplus" aria-label="Larger font">+</button></div></div>
+    <div class="srow"><span>Tab size</span><div class="seg" id="tabseg"><button data-tab="2">2</button><button data-tab="4">4</button><button data-tab="8">8</button></div></div>
+    <label class="srow"><span>Word wrap</span><input type="checkbox" id="sw"></label>
+    <label class="srow"><span>Line numbers &amp; folding</span><input type="checkbox" id="sn"></label>
+  </div>
+</section>
 <div class="scrim" id="scrim"></div>
 <aside class="dr" id="dr">
   <div class="dh">Project<small id="wname">sandbox workspace</small></div>
@@ -124,6 +153,8 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <input type="file" id="if" multiple hidden>
     <input type="file" id="iz" accept=".zip,application/zip" hidden>
     <button id="scb">Shortcuts…</button>
+    <button id="glb">Go to line…</button>
+    <button id="edb">Editor settings…</button>
     <button id="ib">Import files…</button>
     <button id="izb" hidden>Import zip…</button>
     <button id="ezb">Export zip…</button>

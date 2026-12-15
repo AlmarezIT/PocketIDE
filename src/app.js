@@ -1,11 +1,11 @@
-import {EditorView,keymap,lineNumbers,highlightActiveLine,highlightActiveLineGutter,drawSelection,placeholder,Decoration,WidgetType} from '@codemirror/view';
-import {EditorState,StateField,Prec} from '@codemirror/state';
+import {EditorView,keymap,lineNumbers,highlightActiveLine,highlightActiveLineGutter,drawSelection,placeholder,Decoration,WidgetType,ViewPlugin} from '@codemirror/view';
+import {EditorState,StateField,Prec,Compartment} from '@codemirror/state';
 import {sug} from './sug.mjs';
 import {SN,expand} from './snip.mjs';
-import {defaultKeymap,history,historyKeymap,undo,redo,indentWithTab} from '@codemirror/commands';
-import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching} from '@codemirror/language';
+import {defaultKeymap,history,historyKeymap,undo,redo,indentWithTab,toggleComment,moveLineUp,moveLineDown,copyLineDown} from '@codemirror/commands';
+import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,codeFolding} from '@codemirror/language';
 import {closeBrackets,closeBracketsKeymap,autocompletion,completionKeymap} from '@codemirror/autocomplete';
-import {search,highlightSelectionMatches,setSearchQuery,SearchQuery,findNext,findPrevious} from '@codemirror/search';
+import {search,highlightSelectionMatches,setSearchQuery,SearchQuery,findNext,findPrevious,replaceNext,replaceAll,getSearchQuery} from '@codemirror/search';
 import {tags as t} from '@lezer/highlight';
 import {javascript} from '@codemirror/lang-javascript';
 import {python} from '@codemirror/lang-python';
@@ -93,8 +93,8 @@ const hs=HighlightStyle.define([
  {tag:t.heading,color:'var(--kw)',fontWeight:'600'}
 ]);
 const theme=EditorView.theme({
- '&':{height:'100%',color:'var(--fg)',backgroundColor:'var(--bg)',fontSize:'14px'},
- '.cm-scroller':{fontFamily:'var(--mono)',lineHeight:'20px',overflow:'auto'},
+ '&':{height:'100%',color:'var(--fg)',backgroundColor:'var(--bg)'},
+ '.cm-scroller':{fontFamily:'var(--mono)',overflow:'auto'},
  '.cm-content':{caretColor:'var(--fg)',paddingBottom:'40vh'},
  '&.cm-focused':{outline:'none'},
  '.cm-gutters':{backgroundColor:'var(--bg)',color:'var(--gu)',border:'none',borderRight:'1px solid var(--ln)'},
@@ -104,7 +104,8 @@ const theme=EditorView.theme({
  '.cm-selectionBackground,&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':{backgroundColor:'var(--sel)'},
  '.cm-tooltip':{backgroundColor:'var(--pn)',border:'1px solid var(--ln)',color:'var(--fg)'},
  '.cm-tooltip-autocomplete ul li[aria-selected]':{backgroundColor:'var(--ac)',color:'#fff'},
- '.cm-searchMatch':{backgroundColor:'var(--sel)'}
+ '.cm-searchMatch':{backgroundColor:'var(--sel)',borderRadius:'2px'},
+ '.cm-searchMatch-selected':{backgroundColor:'var(--ac)',color:'#fff'}
 });
 
 // ---- state ----
@@ -229,6 +230,22 @@ function savePref(){
 }
 function readPref(){try{return JSON.parse(localStorage.getItem('pc3'))||{}}catch(e){return{}}}
 
+// ---- editor settings ----
+// Stored separately from the workspace pref so a settings change never touches it.
+const EK='pc4';
+const ED={font:14,tab:2,wrap:false,gut:true};
+try{Object.assign(ED,JSON.parse(localStorage.getItem(EK))||{})}catch(e){}
+const saveED=()=>{try{localStorage.setItem(EK,JSON.stringify(ED))}catch(e){}};
+const cfgC=new Compartment(),gutC=new Compartment();
+const cfgExt=()=>[EditorState.tabSize.of(ED.tab),ED.wrap?EditorView.lineWrapping:[],
+  EditorView.theme({'&':{fontSize:ED.font+'px'},'.cm-scroller':{lineHeight:Math.round(ED.font*1.5)+'px'}})];
+const gutExt=()=>ED.gut?[lineNumbers(),highlightActiveLineGutter(),foldGutter()]:[];
+function applyED(){
+  saveED();
+  if(S.active!=null)view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
+  status();tabs();syncSettings();
+}
+
 // ---- inline suggestions ----
 class Ghost extends WidgetType{
   constructor(t){super();this.t=t}
@@ -250,9 +267,44 @@ const sgF=StateField.define({
   })
 });
 
+// The built-in search highlighter only paints while its own panel is open, so
+// our find bar gets its own mark pass over the visible ranges.
+const matchMark=Decoration.mark({class:'cm-searchMatch'});
+const selMark=Decoration.mark({class:'cm-searchMatch cm-searchMatch-selected'});
+const searchHi=ViewPlugin.fromClass(class{
+  constructor(v){this.view=v;this.decorations=this.build()}
+  update(u){
+    const a=getSearchQuery(u.startState),b=getSearchQuery(u.state);
+    if(u.docChanged||u.selectionSet||u.viewportChanged||a!==b)this.decorations=this.build();
+  }
+  build(){
+    const q=getSearchQuery(this.view.state);
+    if(!q||!q.valid)return Decoration.none;
+    const rs=[];
+    for(const {from,to} of this.view.visibleRanges){
+      const cur=q.getCursor(this.view.state,from,to);
+      for(let m=cur.next();!m.done;m=cur.next()){
+        const a=m.value.from,b=m.value.to;
+        const sel=this.view.state.selection.ranges.some(r=>r.from===a&&r.to===b);
+        rs.push((sel?selMark:matchMark).range(a,b));
+      }
+    }
+    return Decoration.set(rs,true);
+  }
+},{decorations:v=>v.decorations});
+
 // ---- editor ----
-const ext=n=>[lineNumbers(),highlightActiveLine(),highlightActiveLineGutter(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),syntaxHighlighting(hs),theme,sgF,Prec.highest(keymap.of([{key:'Tab',run:accept}])),
- keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
+const keyF=Prec.highest(keymap.of([
+  {key:'Mod-f',run:()=>{findOpen();return true}},
+  {key:'Mod-g',run:()=>{goLine();return true}},
+  {key:'Mod-/',run:toggleComment},
+  {key:'Alt-ArrowUp',run:moveLineUp},
+  {key:'Alt-ArrowDown',run:moveLineDown},
+  {key:'Shift-Alt-ArrowDown',run:copyLineDown},
+  {key:'Tab',run:accept}
+]));
+const ext=n=>[keyF,highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
+ keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){S.files[S.active]=u.state.doc.toString();if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder('No file open. Pick a file from the Project drawer, or open a folder.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
@@ -270,6 +322,7 @@ function load(){
   if(cur!=null&&S.files[cur]!==undefined){
     if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
     view.setState(cache[cur]);
+    view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
   }else view.setState(empty());
   tabs();tree();status();savePref();
 }
@@ -291,7 +344,7 @@ function tabs(){
   });
   const a=tb.querySelector('.on');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'});
   $('#cf').textContent=S.active||'';
-  $('#lg').textContent=S.active?'UTF-8   LF   2 spaces   '+LG[kind(S.active)]:'';
+  $('#lg').textContent=S.active?'UTF-8   LF   '+ED.tab+' spaces   '+LG[kind(S.active)]:'';
 }
 function tabState(){
   [...$('#tabs').children].forEach((d,i)=>{
@@ -691,12 +744,12 @@ $('#tg').onclick=()=>{
 try{const th=localStorage.getItem('pocketcode1t');if(th)document.documentElement.dataset.theme=th}catch(e){}
 
 // ---- key bar ----
-const K=[['⚡'],['Tab','  '],['(','()',1],[')',')'],['{','{}',1],['}','}'],['[','[]',1],[']',']'],['<','<'],['>','>'],['"','""',1],["'","''",1],[';',';'],['=','='],['/','/'],['↶'],['↷']];
+const K=[['⚡'],['Tab','  '],['(','()',1],[')',')'],['{','{}',1],['}','}'],['[','[]',1],[']',']'],['<','<'],['>','>'],['"','""',1],["'","''",1],[';',';'],['=','='],['/','/'],['//'],['↶'],['↷']];
 const kb=$('#keys');
 K.forEach(([l,s,b])=>{
   const e=document.createElement('button');e.textContent=l;
-  e.setAttribute('aria-label',l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':'Insert '+l);
-  e.onclick=()=>{if(l==='⚡'){shortcuts();return}if(!S.active)return;if(l==='↶'){view.focus();undo(view)}else if(l==='↷'){view.focus();redo(view)}else if(!(l==='Tab'&&accept(view)))ins(s,b)};
+  e.setAttribute('aria-label',l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':l==='//'?'Toggle comment':'Insert '+l);
+  e.onclick=()=>{if(l==='⚡'){shortcuts();return}if(!S.active)return;if(l==='↶'){view.focus();undo(view)}else if(l==='↷'){view.focus();redo(view)}else if(l==='//'){view.focus();toggleComment(view)}else if(!(l==='Tab'&&accept(view)))ins(s,b)};
   kb.appendChild(e);
 });
 kb.onpointerdown=e=>e.preventDefault();
@@ -719,19 +772,82 @@ function insSnip(t){
 }
 $('#scb').onclick=shortcuts;$('#sx').onclick=()=>{sc.hidden=true};$('#sq').oninput=listSC;
 
-// ---- find ----
+// ---- find & replace ----
+const matchCase=()=>$('#fm').getAttribute('aria-pressed')==='true';
+const query=()=>new SearchQuery({search:$('#fq').value,replace:$('#fz').value,caseSensitive:matchCase()});
+function findOpen(){$('#fd').hidden=false;$('#fq').focus();$('#fq').select()}
+function closeFind(){
+  $('#fd').hidden=true;
+  if(S.active)view.dispatch({effects:setSearchQuery.of(new SearchQuery({search:''}))});
+}
 function find(d){
-  const q=$('#fq').value;if(!q||!S.active){$('#fc').textContent='';return}
-  view.dispatch({effects:setSearchQuery.of(new SearchQuery({search:q}))});
-  const n=view.state.doc.toString().toLowerCase().split(q.toLowerCase()).length-1;
+  const q=$('#fq').value;if(!q||!S.active){
+    $('#fc').textContent='';
+    if(S.active)view.dispatch({effects:setSearchQuery.of(new SearchQuery({search:''}))});
+    return;
+  }
+  view.dispatch({effects:setSearchQuery.of(query())});
+  const hay=view.state.doc.toString(),cs=matchCase();
+  const H=cs?hay:hay.toLowerCase(),N=cs?q:q.toLowerCase();
+  let n=0,i=0;while((i=H.indexOf(N,i))!==-1){n++;i+=N.length}
   $('#fc').textContent=n?n+' found':'No results';
   if(n&&d)(d>0?findNext:findPrevious)(view);
 }
-$('#findb').onclick=()=>{const f=$('#fd');f.hidden=!f.hidden;if(!f.hidden)$('#fq').focus()};
-$('#fx').onclick=()=>{$('#fd').hidden=true};
+function nextMatch(state,from){
+  const q=getSearchQuery(state);if(!q||!q.valid)return null;
+  let m=q.getCursor(state,from).next();
+  if(m.done&&from>0)m=q.getCursor(state,0).next();
+  return m.done?null:m.value;
+}
+function replaceOne(){
+  if(!S.active||!$('#fq').value)return;
+  view.dispatch({effects:setSearchQuery.of(query())});
+  const sel=view.state.selection.main,m=nextMatch(view.state,sel.from);
+  // A press with the cursor on a match replaces it; otherwise jump to the next
+  // match (wrapping) and replace that, so one press always changes something.
+  if(m&&(m.from!==sel.from||m.to!==sel.to))view.dispatch({selection:{anchor:m.from,head:m.to}});
+  replaceNext(view);find(0);
+}
+function replaceEvery(){
+  if(!S.active||!$('#fq').value)return;
+  view.dispatch({effects:setSearchQuery.of(query())});
+  replaceAll(view);find(0);
+}
+$('#findb').onclick=findOpen;
+$('#fx').onclick=closeFind;
 $('#fq').oninput=()=>find(0);
-$('#fq').onkeydown=e=>{if(e.key==='Enter')find(1)};
+$('#fq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find(e.shiftKey?-1:1)}if(e.key==='Escape')closeFind()};
+$('#fz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceOne()}if(e.key==='Escape')closeFind()};
 $('#fn').onclick=()=>find(1);$('#fp').onclick=()=>find(-1);
+$('#fm').onclick=()=>{$('#fm').setAttribute('aria-pressed',matchCase()?'false':'true');find(0)};
+$('#fr1').onclick=replaceOne;$('#fra').onclick=replaceEvery;
+
+function goLine(){
+  if(!S.active)return;
+  const cur=view.state.doc.lineAt(view.state.selection.main.head).number;
+  prompt2('Go to line (1–'+view.state.doc.lines+')',String(cur)).then(v=>{
+    if(!v)return;
+    const n=Math.max(1,Math.min(view.state.doc.lines,parseInt(v,10)||1));
+    const l=view.state.doc.line(n);
+    view.dispatch({selection:{anchor:l.from},scrollIntoView:true});view.focus();
+  });
+}
+$('#glb').onclick=()=>{drawer(0);goLine()};
+
+// ---- editor settings ----
+function syncSettings(){
+  $('#fsv').textContent=ED.font;
+  [...document.querySelectorAll('#tabseg button')].forEach(b=>b.classList.toggle('on',+b.dataset.tab===ED.tab));
+  $('#sw').checked=ED.wrap;
+  $('#sn').checked=ED.gut;
+}
+function openSettings(){drawer(0);syncSettings();$('#es').hidden=false}
+$('#edb').onclick=openSettings;$('#ex').onclick=()=>{$('#es').hidden=true};
+$('#fminus').onclick=()=>{ED.font=Math.max(12,ED.font-1);applyED()};
+$('#fplus').onclick=()=>{ED.font=Math.min(24,ED.font+1);applyED()};
+[...document.querySelectorAll('#tabseg button')].forEach(b=>b.onclick=()=>{ED.tab=+b.dataset.tab;applyED()});
+$('#sw').onchange=()=>{ED.wrap=$('#sw').checked;applyED()};
+$('#sn').onchange=()=>{ED.gut=$('#sn').checked;applyED()};
 
 // ---- run ----
 const refFile=(ref,basePath)=>{
