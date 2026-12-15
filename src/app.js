@@ -30,51 +30,6 @@ import {Folder} from './folder.js';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
-const D={
- 'index.js':`// Pocket Code sandbox
- const names = ["Ada", "Linus", "Grace"];
-
-function greet(name) {
-  return "Hello, " + name + "!";
-}
-
-for (const n of names) {
-  console.log(greet(n));
-}
-console.log(names.length * 3.5);
-`,
- 'index.html':`<!DOCTYPE html>
-<html>
-<head>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <h1>Hello from Pocket Code</h1>
-  <script src="index.js"><\/script>
-</body>
-</html>
-`,
- 'style.css':`body {
-  font-family: sans-serif;
-  background: #1e1f22;
-  color: #dfe1e5;
-  padding: 24px;
-}
-
-h1 {
-  color: #56a8f5;
-}
-`,
- 'notes.py':`# Python highlighting works too
-def total(items):
-    return sum(items)
-
-print(total([1, 2, 3]))
-`,
- 'README.md':`# Sandbox
-
-Tap Run on a .js or .html file. Use "Open folder" to edit files in phone storage.
-`};
 const EXT={js:'js',mjs:'js',jsx:'js',ts:'js',tsx:'js',py:'py',html:'html',htm:'html',css:'css',json:'json',md:'md',java:'java',kt:'kt',kts:'kt',c:'cpp',h:'cpp',cpp:'cpp',cc:'cpp',hpp:'cpp',cs:'cs',rs:'rs',go:'go',php:'php',sql:'sql',yml:'yaml',yaml:'yaml',xml:'xml',svg:'xml'};
 const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Markdown',java:'Java',kt:'Kotlin',cpp:'C/C++',cs:'C#',rs:'Rust',go:'Go',php:'PHP',sql:'SQL',yaml:'YAML',xml:'XML',txt:'Plain text'};
 const kind=n=>EXT[(n||'').split('.').pop().toLowerCase()]||'txt';
@@ -109,10 +64,10 @@ const theme=EditorView.theme({
 });
 
 // ---- state ----
-// S.files is keyed by a workspace path ("src/app.js") in folder mode, or a plain
-// file name in sandbox mode. V.nodes is the tree: path -> {id,name,path,parent,dir,...}.
+// S.files is keyed by a workspace path ("src/app.js") inside the folder the user
+// opened. V.nodes is the tree: path -> {id,name,path,parent,dir,...}.
 const S={files:{},open:[],active:null};
-const V={mode:'sandbox',root:null,nodes:{},dirty:new Set(),stats:{}};
+const V={mode:'none',root:null,nodes:{},dirty:new Set(),stats:{}};
 let cache={},cur=null,dl=null,tmr,bnRun=null;
 const npath=(p,n)=>p?p+'/'+n:n;
 const base=p=>p?p.slice(p.lastIndexOf('/')+1):'';
@@ -123,50 +78,35 @@ const banner=(msg,label,fn)=>{$('#bt').textContent=msg;$('#bb').textContent=labe
 $('#bb').onclick=()=>{$('#bn').hidden=true;const f=bnRun;bnRun=null;if(f)f()};
 $('#bx').onclick=()=>{$('#bn').hidden=true;bnRun=null};
 
-// ---- sandbox backend: app-private workspace folder ----
-const DIR=Directory.Data,ENC=Encoding.UTF8;
-const rd=n=>Filesystem.readFile({path:'ws/'+n,directory:DIR,encoding:ENC}).then(r=>r.data);
+// Share/export files go through the cache directory; workspace files live in the
+// folder the user picked, so nothing is copied into app storage.
+const ENC=Encoding.UTF8;
 
-// ---- unified storage API ----
+// ---- folder storage API ----
 const F={
   async read(path){
-    if(V.mode==='folder'){
-      const n=V.nodes[path];if(!n)throw new Error('No such file');
-      const r=await Folder.read({id:n.id});
-      V.stats[path]={mtime:r.mtime||0,size:r.size||0};
-      return r.data;
-    }
-    return await rd(path);
+    const n=V.nodes[path];if(!n)throw new Error('No such file');
+    const r=await Folder.read({id:n.id});
+    V.stats[path]={mtime:r.mtime||0,size:r.size||0};
+    return r.data;
   },
   async write(path,data){
-    if(V.mode==='folder'){
-      const n=V.nodes[path];if(!n)throw new Error('No such file');
-      const r=await Folder.write({id:n.id,data});
-      V.stats[path]={mtime:r.mtime||0,size:r.size||0};
-      n.mtime=r.mtime||0;n.size=r.size||0;
-      return r;
-    }
-    await Filesystem.writeFile({path:'ws/'+path,data,directory:DIR,encoding:ENC,recursive:true});
-    return {};
+    const n=V.nodes[path];if(!n)throw new Error('No such file');
+    const r=await Folder.write({id:n.id,data});
+    V.stats[path]={mtime:r.mtime||0,size:r.size||0};
+    n.mtime=r.mtime||0;n.size=r.size||0;
+    return r;
   },
   async stat(path){
-    if(V.mode!=='folder')return null;
     const n=V.nodes[path];if(!n)return null;
     const r=await Folder.stat({id:n.id});
     return {mtime:r.mtime||0,size:r.size||0};
   },
   async create(parent,name,dir){
-    if(V.mode==='folder'){
-      const r=await Folder.create({parentId:V.nodes[parent].id,name,dir:!!dir});
-      return r;
-    }
-    const path=npath(parent,name);
-    await Filesystem.writeFile({path:'ws/'+path,data:'',directory:DIR,encoding:ENC,recursive:true});
-    return {id:path,name,dir:false,mtime:0,size:0};
+    return await Folder.create({parentId:V.nodes[parent].id,name,dir:!!dir});
   },
   async remove(node){
-    if(V.mode==='folder')await Folder.remove({id:node.id});
-    else if(!node.dir)await Filesystem.deleteFile({path:'ws/'+node.path,directory:DIR});
+    await Folder.remove({id:node.id});
   }
 };
 
@@ -174,13 +114,11 @@ const F={
 async function loadKids(p){
   const pn=V.nodes[p];if(!pn||!pn.dir)return [];
   if(!pn.loaded){
-    if(V.mode==='folder'){
-      const {files}=await Folder.list({id:pn.id});
-      for(const f of files){
-        const path=npath(p,f.name),old=V.nodes[path];
-        if(old&&old.id===f.id){old.size=f.size||0;old.mtime=f.mtime||0}
-        else V.nodes[path]={id:f.id,name:f.name,path,parent:p,dir:!!f.dir,size:f.size||0,mtime:f.mtime||0,loaded:false,expanded:false};
-      }
+    const {files}=await Folder.list({id:pn.id});
+    for(const f of files){
+      const path=npath(p,f.name),old=V.nodes[path];
+      if(old&&old.id===f.id){old.size=f.size||0;old.mtime=f.mtime||0}
+      else V.nodes[path]={id:f.id,name:f.name,path,parent:p,dir:!!f.dir,size:f.size||0,mtime:f.mtime||0,loaded:false,expanded:false};
     }
     pn.loaded=true;
   }
@@ -200,23 +138,19 @@ async function ensurePath(path){
   return V.nodes[path]||null;
 }
 
-async function mount(root){
-  V.mode='folder';V.root={id:root.id,name:root.name||'folder'};V.nodes={};
-  V.nodes['']={id:root.id,name:root.name||'folder',path:'',parent:null,dir:true,loaded:false,expanded:true,size:0,mtime:0};
-  S.files={};S.open=[];S.active=null;cache={};V.dirty.clear();V.stats={};
-  await loadKids('');
+function resetWorkspace(){
+  clearTimeout(tmr);
+  V.mode='none';V.root=null;V.nodes={};
+  S.files={};S.open=[];S.active=null;cache={};cur=null;V.dirty.clear();V.stats={};
+  $('#bn').hidden=true;bnRun=null;
+  $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;
 }
 
-async function sandbox(){
-  V.mode='sandbox';V.root={id:null,name:'sandbox'};V.nodes={};
-  S.files={};S.open=[];S.active=null;cache={};V.dirty.clear();V.stats={};
-  let l=null;
-  try{l=(await Filesystem.readdir({path:'ws',directory:DIR})).files.map(f=>f.name)}catch(e){}
-  if(!l||!l.length){
-    l=Object.keys(D);
-    for(const n of l){S.files[n]=D[n];await F.write(n,D[n])}
-  }else for(const n of l)try{S.files[n]=await rd(n)}catch(e){}
-  for(const n of l)V.nodes[n]={id:n,name:n,path:n,parent:'',dir:false,loaded:true,expanded:false,size:0,mtime:0};
+async function mount(root){
+  resetWorkspace();
+  V.mode='folder';V.root={id:root.id,name:root.name||'folder'};V.nodes={};
+  V.nodes['']={id:root.id,name:root.name||'folder',path:'',parent:null,dir:true,loaded:false,expanded:true,size:0,mtime:0};
+  await loadKids('');
 }
 
 // ---- prefs ----
@@ -309,7 +243,7 @@ const keyF=Prec.highest(keymap.of([
 const ext=n=>[keyF,highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
  keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){S.files[S.active]=u.state.doc.toString();if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
-const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder('No file open. Pick a file from the Project drawer, or open a folder.')]});
+const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
 const sv=()=>{clearTimeout(tmr);const n=S.active;if(n==null)return;tmr=setTimeout(()=>wr(n),400)};
 async function wr(n){
@@ -358,8 +292,28 @@ function tabState(){
 }
 
 // ---- project tree ----
+function syncModeUI(){
+  const on=V.mode==='folder';
+  const hasFile=on&&S.active!=null;
+  $('#emp').hidden=on;
+  $('#wname').textContent=on?V.root.name:'No folder open';
+  $('#croot').textContent=on?V.root.name:'Pocket Code';
+  $('#csep').hidden=!hasFile;
+  $('#cf').hidden=!hasFile;
+  for(const id of ['#clf','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
+  $('#sb').hidden=!hasFile;
+  $('#findb').hidden=!hasFile;
+  $('#runb').hidden=!hasFile;
+  if(!on)$('#nf').hidden=true;
+}
+
 function tree(){
   const l=$('#fl');l.innerHTML='';
+  if(V.mode!=='folder'){
+    const note=document.createElement('div');note.className='treenote';
+    note.textContent='No folder open yet. Use “Open folder…” below to pick a folder on your phone.';
+    l.appendChild(note);syncModeUI();return;
+  }
   const walk=(parent,depth)=>{
     const kids=kidsOf(parent).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name));
     for(const n of kids){
@@ -376,11 +330,7 @@ function tree(){
     }
   };
   walk('',0);
-  $('#wname').textContent=V.mode==='folder'?V.root.name:'sandbox workspace';
-  $('#clf').hidden=V.mode!=='folder';
-  $('#nfd').hidden=V.mode!=='folder';
-  $('#izb').hidden=V.mode!=='folder';
-  $('#ezb').hidden=false;
+  syncModeUI();
 }
 
 async function toggleDir(path){
@@ -411,6 +361,7 @@ async function pickFolder(){
   drawer(0);
   if(!Capacitor.isNativePlatform()){toast('Opening folders needs the Android app');return}
   try{
+    if(S.active!=null)await wr(S.active);
     const r=await Folder.pick();
     await mount(r);
     load();
@@ -419,12 +370,14 @@ async function pickFolder(){
   }
 }
 async function closeFolder(){
+  if(S.active!=null)await wr(S.active);
+  drawer(0);
   try{await Folder.forget()}catch(e){}
-  await sandbox();
+  resetWorkspace();
   load();
 }
-$('#of').onclick=pickFolder;
-$('#clf').onclick=()=>sheet('Close folder?',[{label:'Close and use sandbox',danger:true,run:closeFolder}]);
+$('#of').onclick=pickFolder;$('#of2').onclick=pickFolder;
+$('#clf').onclick=()=>sheet('Close folder?',[{label:'Close folder',danger:true,run:closeFolder}]);
 
 // ---- file/folder actions ----
 function sheet(title,items){
@@ -464,7 +417,7 @@ function nodeSheet(n){
     items.push({label:'New folder at root',run:()=>newHere('',true)});
   }
   items.push({label:'Rename',run:()=>renNode(n)});
-  if(n.path!==''&&V.mode==='folder')items.push({label:'Move to…',run:()=>moveSheet(n)});
+  if(n.path!=='')items.push({label:'Move to…',run:()=>moveSheet(n)});
   if(n.path!=='')items.push({label:'Delete',danger:true,run:()=>delSheet(n)});
   sheet(n.name,items);
 }
@@ -489,14 +442,9 @@ async function renNode(n){
   const name=v.replace(/[\/\\]/g,'');
   const wasDir=n.dir;
   try{
-    if(V.mode==='folder'){
-      const r=await Folder.rename({id:n.id,name});
-      n.name=r.name||name;
-      if(r.id)n.id=r.id;
-    }else{
-      await Filesystem.rename({from:'ws/'+n.path,to:'ws/'+npath(n.parent,name),directory:DIR});
-      n.name=name;
-    }
+    const r=await Folder.rename({id:n.id,name});
+    n.name=r.name||name;
+    if(r.id)n.id=r.id;
   }catch(e){toast('Rename failed');return}
   const old=n.path,neu=npath(n.parent,n.name);
   repath(old,neu);
@@ -519,19 +467,24 @@ async function rebase(path){
 }
 
 function repath(oldP,newP){
+  // Keep the live editor state with the file when its path changes; the cached
+  // state can otherwise still be the empty document from when it was opened.
+  if(cur!=null&&S.files[cur]!==undefined)cache[cur]=view.state;
   const fix=k=>k===oldP?newP:k.startsWith(oldP+'/')?newP+k.slice(oldP.length):k;
   const nodes={};
   for(const k in V.nodes){
     const n=V.nodes[k];
     if(k==='' ){nodes['']=n;continue}
     if(k===oldP||k.startsWith(oldP+'/')){
-      n.path=fix(k);n.parent=k===oldP?dirOf(newP):fix(n.parent);n.id=V.mode==='folder'?n.id:n.path;nodes[n.path]=n;
+      n.path=fix(k);n.parent=k===oldP?dirOf(newP):fix(n.parent);nodes[n.path]=n;
     }else nodes[k]=n;
   }
   V.nodes=nodes;
   const files={};for(const k in S.files)files[fix(k)]=S.files[k];S.files=files;
   S.open=S.open.map(fix);S.active=S.active==null?null:fix(S.active);
   const c={};for(const k in cache)c[fix(k)]=cache[k];cache=c;
+  // A new extension needs a fresh state so the right language mode is loaded.
+  if(kind(base(oldP))!==kind(base(newP)))delete cache[newP];
   const st={};for(const k in V.stats)st[fix(k)]=V.stats[k];V.stats=st;
   V.dirty=new Set([...V.dirty].map(fix));
 }
@@ -666,17 +619,13 @@ async function exportZip(){
   drawer(0);
   try{
     const files={};
-    if(V.mode==='folder'){
-      const walk=async p=>{
-        for(const k of await loadKids(p)){
-          if(k.dir)await walk(k.path);
-          else files[k.path]=strToU8(await F.read(k.path));
-        }
-      };
-      await walk('');
-    }else{
-      for(const k in S.files)files[k]=strToU8(S.files[k]);
-    }
+    const walk=async p=>{
+      for(const k of await loadKids(p)){
+        if(k.dir)await walk(k.path);
+        else files[k.path]=strToU8(await F.read(k.path));
+      }
+    };
+    await walk('');
     const names=Object.keys(files);
     if(!names.length){toast('Nothing to export');return}
     const z=zipSync(files,{level:6});
@@ -859,26 +808,21 @@ let qkAll=[],qkToken=0,ffToken=0;
 
 async function workspaceFiles(){
   const out=[];
-  if(V.mode==='folder'){
-    const walk=async(id,path,depth)=>{
+  const walk=async(id,path,depth)=>{
+    if(out.length>=MAX_FILES)return;
+    let files;try{files=(await Folder.list({id})).files}catch(e){return}
+    for(const f of files){
       if(out.length>=MAX_FILES)return;
-      let files;try{files=(await Folder.list({id})).files}catch(e){return}
-      for(const f of files){
-        if(out.length>=MAX_FILES)return;
-        const p=npath(path,f.name);
-        if(f.dir){
-          if(depth<24&&!TOOL_DIRS.has(f.name))await walk(f.id,p,depth+1);
-        }else out.push({path:p,id:f.id,size:f.size||0});
-      }
-    };
-    await walk(V.root.id,'',0);
-  }else{
-    let files=[];try{files=(await Filesystem.readdir({path:'ws',directory:DIR})).files}catch(e){}
-    for(const f of files)if(!f.type||f.type==='file')out.push({path:f.name,id:null,size:f.size||0});
-  }
+      const p=npath(path,f.name);
+      if(f.dir){
+        if(depth<24&&!TOOL_DIRS.has(f.name))await walk(f.id,p,depth+1);
+      }else out.push({path:p,id:f.id,size:f.size||0});
+    }
+  };
+  if(V.root)await walk(V.root.id,'',0);
   return out.sort((a,b)=>a.path.localeCompare(b.path));
 }
-const readIndexed=f=>f.path in S.files?Promise.resolve(S.files[f.path]):(V.mode==='folder'?Folder.read({id:f.id}).then(r=>r.data):rd(f.path));
+const readIndexed=f=>f.path in S.files?Promise.resolve(S.files[f.path]):Folder.read({id:f.id}).then(r=>r.data);
 
 function qkScore(path,q){
   const p=path.toLowerCase(),n=base(p);
@@ -1009,8 +953,7 @@ async function doReplace(q,repl,cs,files){
       if(f.path in S.files){
         S.files[f.path]=out.data;delete cache[f.path];V.dirty.delete(f.path);
         await F.write(f.path,out.data);
-      }else if(V.mode==='folder')await Folder.write({id:f.id,data:out.data});
-      else await Filesystem.writeFile({path:'ws/'+f.path,data:out.data,directory:DIR,encoding:ENC});
+      }else await Folder.write({id:f.id,data:out.data});
     }catch(e){bad++}
   }
   if(S.active!=null&&changed.has(S.active)){cur=null;load()}
@@ -1045,7 +988,7 @@ function renderFF(hits){
   }
 }
 async function jumpTo(f,line,col,len){
-  if(V.mode==='folder'&&f.id&&!V.nodes[f.path])V.nodes[f.path]={id:f.id,name:base(f.path),path:f.path,parent:dirOf(f.path),dir:false,loaded:true,expanded:false,size:f.size||0,mtime:0};
+  if(f.id&&!V.nodes[f.path])V.nodes[f.path]={id:f.id,name:base(f.path),path:f.path,parent:dirOf(f.path),dir:false,loaded:true,expanded:false,size:f.size||0,mtime:0};
   await openF(f.path);
   if(S.active!==f.path||line<1)return;
   const l=view.state.doc.line(Math.min(line,view.state.doc.lines));
@@ -1096,12 +1039,20 @@ if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollT
 
 // ---- start ----
 (async()=>{
+  // Upgrades from builds that had an app-private sandbox: clear those demo files.
+  try{
+    if(!localStorage.getItem('pc5')){
+      localStorage.setItem('pc5','1');
+      await Filesystem.rmdir({path:'ws',directory:Directory.Data,recursive:true});
+    }
+  }catch(e){}
+
   let folder=null;
   if(Capacitor.isNativePlatform()){try{folder=await Folder.current()}catch(e){}}
   if(folder&&folder.id){
     try{await mount(folder)}
-    catch(e){folder=null;await sandbox();toast('Folder access lost — using sandbox')}
-  }else await sandbox();
+    catch(e){resetWorkspace();toast('Folder access lost — open the folder again')}
+  }else resetWorkspace();
 
   const p=readPref();
   if(V.mode==='folder'){
@@ -1116,11 +1067,6 @@ if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollT
       if(!(path in S.files)){try{S.files[path]=await F.read(path)}catch(err){}}
     }
     S.active=p.active&&S.open.includes(p.active)?p.active:S.open[0]||null;
-  }else{
-    S.open=(p.open||['index.js']).filter(n=>n in S.files);
-    S.active=p.active in S.files?p.active:S.open[0]||null;
-    if(S.active&&!S.open.includes(S.active))S.open.push(S.active);
-    if(!S.open.length&&S.files['index.js'])S.open=['index.js'],S.active='index.js';
   }
   load();
 })();

@@ -15,18 +15,18 @@ Mobile code editor: VS Code features, JetBrains look. Android app built with Cap
 ## Where things live
 - `src/app.js`: editor and app logic (CodeMirror 6). After editing run `npm run sync`.
 - `www/index.html`: layout and theme.
-- Files are saved as real files in the app workspace folder. Use "Import files" to bring files in and "Share current file" to send them out.
+- The app starts with no files and no built-in samples. Open a folder to start; files are saved as real files in that folder. Use "Import files" to bring files in and "Share current file" to send one out.
 
-## Opening a real folder
-"Open folder…" in the Project drawer picks any folder in phone storage (Downloads, Documents, SD card) with the Android folder picker. Access is kept across launches, so the last folder and its tabs reopen.
+## Opening a folder
+On first launch there is no workspace: tap "Open folder…" in the middle of the screen (or in the Project drawer) and pick any folder in phone storage (Downloads, Documents, SD card) with the Android folder picker. Access is kept across launches, so the last folder and its tabs reopen.
 
 - Files are read and written in place, with autosave and a dot on tabs that have unsaved changes.
 - Nested folders: create, rename, move and delete from the ⋯ menu on each row.
 - Zip import and export for moving whole projects.
 - Files changed outside the app are detected when you return to it and offered for reload.
-- "Close folder" goes back to the private sandbox workspace.
+- "Close folder" leaves the workspace empty; open a folder again whenever you want.
 
-This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser.
+This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser. Upgrading from an older build removes the old private sandbox and its demo files once, so existing installs also start clean.
 
 ## Editor essentials
 - Find & replace from the magnifier: match case, next/previous, replace one, replace all.

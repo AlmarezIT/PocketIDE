@@ -37,7 +37,12 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 .fd button{width:32px;height:32px;border-radius:6px;font-size:16px;flex:none}
 .fd button.w{width:auto;padding:0 10px;font-size:12px}
 .fd button.tg[aria-pressed="true"]{background:var(--ac);color:#fff}
-.ed{flex:1;display:flex;min-height:0;background:var(--bg)}
+.ed{flex:1;display:flex;min-height:0;background:var(--bg);position:relative}
+.empty{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:28px;background:var(--bg)}
+.empty b{font-size:17px;font-weight:600;color:var(--fg)}
+.empty p{margin:0;max-width:300px;font-size:13px;line-height:1.5;color:var(--dm)}
+.empty button{background:var(--ac);color:#fff;border-radius:8px;padding:11px 18px;font-size:14px;font-weight:600}
+.treenote{padding:14px;color:var(--dm);font-size:12px;line-height:1.5}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 .rn{height:38%;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--ln)}
 .rh{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 2px 12px;background:var(--pn);color:var(--dm);border-bottom:1px solid var(--ln)}
@@ -122,7 +127,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 <body>
 <header class="top">
   <button id="menu" aria-label="Open project files"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <div class="crumb"><span>sandbox</span><b>›</b><span id="cf"></span></div>
+  <div class="crumb"><span id="croot">Pocket Code</span><b id="csep" hidden>›</b><span id="cf"></span></div>
   <button id="findb" aria-label="Find in file"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
   <button id="runb" class="go" aria-label="Run file"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
 </header>
@@ -140,7 +145,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   </div>
 </div>
 <div class="bn" id="bn" hidden><span id="bt"></span><button id="bb">Reload</button><button id="bx" aria-label="Dismiss">×</button></div>
-<main class="ed"><div id="ed"></div></main>
+<main class="ed"><div id="ed"></div><div class="empty" id="emp" hidden><b>No folder open</b><p>Pocket Code edits files directly in a folder on your phone. Open a folder, then create files with + New file.</p><button id="of2">Open folder…</button></div></main>
 <section class="rn" id="rn" hidden>
   <div class="rh"><span>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel">×</button></div>
   <pre id="ro"></pre>
@@ -178,7 +183,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 </section>
 <div class="scrim" id="scrim"></div>
 <aside class="dr" id="dr">
-  <div class="dh">Project<small id="wname">sandbox workspace</small></div>
+  <div class="dh">Project<small id="wname">No folder open</small></div>
   <div id="fl"></div>
   <div class="da">
     <button id="of">Open folder…</button>
