@@ -53,11 +53,14 @@ const theme=EditorView.theme({
  '.cm-scroller':{fontFamily:'var(--mono)',overflow:'auto'},
  '.cm-content':{caretColor:'var(--fg)',paddingBottom:'40vh'},
  '&.cm-focused':{outline:'none'},
- '.cm-gutters':{backgroundColor:'var(--bg)',color:'var(--gu)',border:'none',borderRight:'1px solid var(--ln)'},
+ '.cm-gutters':{backgroundColor:'var(--bg)',color:'var(--gu)',border:'none'},
+ '.cm-lineNumbers .cm-gutterElement':{padding:'0 10px 0 14px',minWidth:'38px'},
+ '.cm-foldGutter .cm-gutterElement':{padding:'0 3px',color:'var(--dm)'},
  '.cm-activeLine':{backgroundColor:'var(--cl)'},
- '.cm-activeLineGutter':{backgroundColor:'var(--cl)',color:'var(--fg)'},
- '.cm-cursor':{borderLeftColor:'var(--fg)'},
- '.cm-selectionBackground,&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':{backgroundColor:'var(--sel)'},
+ '.cm-activeLineGutter':{backgroundColor:'transparent',color:'var(--fg)'},
+ '.cm-cursor,.cm-dropCursor':{borderLeftColor:'var(--fg)',borderLeftWidth:'2px'},
+ '.cm-selectionBackground,&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':{backgroundColor:'var(--esel)'},
+ '.cm-matchingBracket':{backgroundColor:'var(--sel)',outline:'1px solid var(--ac)'},
  '.cm-tooltip':{backgroundColor:'var(--pn)',border:'1px solid var(--ln)',color:'var(--fg)'},
  '.cm-tooltip-autocomplete ul li[aria-selected]':{backgroundColor:'var(--ac)',color:'#fff'},
  '.cm-searchMatch':{backgroundColor:'var(--sel)',borderRadius:'2px'},
@@ -312,6 +315,47 @@ function ins(s,back){
   view.dispatch({changes:{from:r.from,to:r.to,insert:s},selection:{anchor:r.from+s.length-(back||0)},userEvent:'input.type',scrollIntoView:true});
 }
 
+// ---- navigation bar (breadcrumbs) ----
+async function reveal(p){
+  const parts=p?p.split('/'):[];
+  let acc='';
+  for(const s of parts){
+    acc=npath(acc,s);const n=V.nodes[acc];
+    if(n&&n.dir){n.expanded=true;try{await loadKids(acc)}catch(e){}}
+  }
+  tree();drawer(1);
+  const row=[...document.querySelectorAll('#fl .row')].find(r=>r.dataset.path===p);
+  if(row)row.scrollIntoView({block:'nearest'});
+}
+function renderNav(){
+  const box=$('#nav');if(!box)return;
+  box.innerHTML='';
+  if(V.mode!=='folder'||S.active==null){box.hidden=true;return}
+  box.hidden=false;
+  const seg=(label,path,last)=>{
+    if(box.children.length){const sp=document.createElement('span');sp.className='nsep';sp.textContent='›';sp.setAttribute('aria-hidden','true');box.appendChild(sp)}
+    if(last){
+      const cur=document.createElement('span');cur.className='nseg cur';cur.title=S.active;
+      cur.innerHTML=icon(S.active);
+      const t=document.createElement('span');t.textContent=base(S.active);cur.appendChild(t);
+      box.appendChild(cur);
+    }else{
+      const b=document.createElement('button');b.type='button';b.className='nseg';b.textContent=label;
+      b.title='Show in project';b.onclick=()=>reveal(path);
+      box.appendChild(b);
+    }
+  };
+  seg(V.root.name,'',false);
+  const parts=S.active.split('/');let acc='';
+  parts.forEach((s,i)=>{acc=npath(acc,s);seg(s,acc,i===parts.length-1)});
+}
+function saveState(){
+  const s=$('#sbsave');if(!s)return;
+  s.hidden=S.active==null;
+  const d=S.active!=null&&V.dirty.has(S.active);
+  s.textContent=d?'Unsaved':'Saved';
+  s.classList.toggle('dirty',d);
+}
 // ---- tabs ----
 function tabs(){
   const tb=$('#tabs');tb.innerHTML='';
@@ -335,8 +379,9 @@ function tabs(){
     tb.appendChild(d);
   });
   const a=tb.querySelector('.on');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'});
-  $('#cf').textContent=S.active||'';
-  $('#lg').textContent=S.active?'UTF-8   LF   '+ED.tab+' spaces   '+LG[kind(S.active)]:'';
+  renderNav();saveState();
+  $('#sblang').textContent=S.active?LG[kind(S.active)]:'';
+  $('#sbind').textContent=ED.tab+' spaces';
 }
 function tabState(){
   [...$('#tabs').children].forEach((d,i)=>{
@@ -344,6 +389,7 @@ function tabState(){
     if(on&&!dot){const em=document.createElement('em');em.className='dt';em.setAttribute('aria-hidden','true');d.insertBefore(em,d.lastChild)}
     else if(!on&&dot)dot.remove();
   });
+  saveState();
 }
 
 // ---- project tree ----
@@ -353,13 +399,16 @@ function syncModeUI(){
   $('#emp').hidden=on;
   $('#wname').textContent=on?V.root.name:'No folder open';
   $('#croot').textContent=on?V.root.name:'Pocket Code';
-  $('#csep').hidden=!hasFile;
-  $('#cf').hidden=!hasFile;
+  $('#sbfn').textContent=on?V.root.name:'No folder';
+  $('#rrun').disabled=!hasFile;
+  $('#pnew').disabled=!on;
   for(const id of ['#clf','#npb','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
+  for(const id of ['#dcreate','#dnav','#dtransfer']){const g=$(id);if(g)g.hidden=!on}
   $('#sb').hidden=!hasFile;
   $('#findb').hidden=!hasFile;
   $('#runb').hidden=!hasFile;
   if(!on)$('#nf').hidden=true;
+  renderNav();
 }
 
 function tree(){
@@ -374,6 +423,7 @@ function tree(){
     for(const n of kids){
       const r=document.createElement('div');
       r.className='row'+(n.path===S.active?' on':'');
+      r.dataset.path=n.path;
       r.style.paddingLeft=(8+depth*14)+'px';
       r.setAttribute('role','treeitem');r.setAttribute('aria-level',String(depth+1));
       r.setAttribute('aria-label',n.name+(n.dir?(n.expanded?', expanded':', collapsed'):''));
@@ -421,6 +471,8 @@ function syncMenu(){
   const m=$('#menu'),open=isWide()?!document.body.classList.contains('noside'):document.body.classList.contains('o');
   m.setAttribute('aria-label',isWide()?(open?'Hide project files':'Show project files'):'Open project files');
   m.setAttribute('aria-expanded',open?'true':'false');
+  const rp=$('#rproj');
+  if(rp){rp.classList.toggle('on',open);rp.setAttribute('aria-expanded',open?'true':'false')}
 }
 function drawer(o){
   if(isWide()){
@@ -437,6 +489,13 @@ function toggleSidebar(){
   }else drawer(document.body.classList.contains('o')?0:1);
 }
 $('#menu').onclick=toggleSidebar;$('#scrim').onclick=()=>drawer(0);
+$('#more').onclick=()=>openPalette();$('#pmore').onclick=()=>openPalette();
+$('#pnew').onclick=()=>$('#nb').click();
+$('#rproj').onclick=toggleSidebar;
+$('#rsearch').onclick=()=>openFindFiles(false);
+$('#rrun').onclick=()=>$('#runb').click();
+$('#rset').onclick=openSettings;
+$('#rtheme').onclick=()=>$('#tg').click();
 matchMedia('(min-width:720px)').addEventListener('change',()=>{document.body.classList.remove('o');syncMenu();tree()});
 
 // ---- folder picker + folder lifecycle ----
@@ -916,7 +975,7 @@ const kbAria=l=>l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':l==='//'
 function renderKeys(){
   const box=$('#keys');box.innerHTML='';
   const list=kbGet(kind(S.active));
-  box.hidden=!list.length;
+  box.hidden=!S.active||!list.length;
   for(const l of list){
     const def=K.find(k=>k[0]===l);if(!def)continue;
     const [,s,b]=def;

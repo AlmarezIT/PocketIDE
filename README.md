@@ -1,6 +1,6 @@
 # Pocket Code
 
-Mobile code editor: VS Code features, JetBrains look. Android app built with Capacitor and CodeMirror 6.
+Mobile code editor with an IntelliJ IDEA look: Darcula dark theme, tool window rail, toolbar and breadcrumbs. Android app built with Capacitor and CodeMirror 6.
 
 ## Get the APK (no Android Studio needed)
 1. Push this folder to a new GitHub repo.
@@ -52,8 +52,17 @@ Every project also gets a README with its build/run commands. Dependencies are d
 - The command palette (also in the drawer) lists every action that applies right now — create files and projects, search, import/export, settings, theme — with keyboard hints. Type to filter, use ↑/↓ and Enter, Escape to close.
 - Escape also closes the topmost panel, sheet or prompt.
 
+## Interface
+The chrome follows IntelliJ IDEA's New UI:
+
+- **Themes:** Darcula is the default; the moon/sun button at the bottom of the rail (or "Switch theme" in the command palette) switches to IntelliJ Light. The choice is remembered.
+- **Toolbar:** folder name, Find in file, Run and the actions menu. Tabs use flat IntelliJ styling with an accent stripe on the active tab.
+- **Breadcrumbs:** the path of the current file under the tabs; tap a folder segment to reveal it in the project tree.
+- **Status bar:** workspace name, save state, cursor position, line endings, indentation, encoding and language.
+- **Tool window rail:** on tablets and landscape screens (720 px and wider) a left rail opens Project, Find in files, Run, Editor settings and the theme switch. The tool window header has New file and the full actions menu.
+
 ## Layout, key bar and accessibility
-- On tablets and landscape screens (720 px and wider) the project tree sits beside the editor; the menu button hides or shows it. On phones it stays a slide-out drawer.
+- On tablets and landscape screens (720 px and wider) the project tool window sits beside the editor; the menu button hides or shows it. On phones it stays a slide-out drawer, and dialogs go full-screen instead of centred.
 - "Editor settings… > Key bar > Customize…" lets you choose which symbol keys appear for each language. Choices are saved per language and apply when a file of that type is active.
 - The interface has screen-reader labels for the tree, tabs, key bar, dialogs and status messages, stronger contrast in both themes, visible keyboard focus, and the Large text option.
 - Large files stay responsive: typing does not rebuild the whole document string on every keypress, and autosave waits longer for documents over 200 KB. Workspace searches cache the file index briefly, so repeated searches and Go to file do not re-walk the whole folder each time.
