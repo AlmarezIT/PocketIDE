@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket Code</title>
+<meta name="description" content="Pocket Code is a mobile code editor for Android: project folders, tabs, syntax highlighting, find and replace, templates, command palette and a symbol key bar.">
 <meta name="claude:search" content="Pocket Code is a mobile code editor that works like VS Code but looks like a JetBrains IDE. It has a project file drawer, tabs, line numbers, syntax highlighting, find, a symbol key bar above the keyboard, and a Run panel for JavaScript and HTML. Dark and light themes. Similar to WebStorm, Fleet or Acode.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0}
-:root{--bg:#fff;--pn:#F7F8FA;--ln:#E3E4E8;--fg:#080808;--dm:#6C707E;--ac:#3574F0;--sel:rgba(53,116,240,.28);--cl:#F5F8FE;--gu:#A0A4AD;--kw:#0033B3;--st:#067D17;--nu:#1750EB;--co:#8C8C8C;--fn:#00627A;--tg:#0033B3;--pr:#871094;color-scheme:light;
+:root{--bg:#fff;--pn:#F7F8FA;--ln:#E3E4E8;--fg:#080808;--dm:#5E626D;--ac:#3574F0;--sel:rgba(53,116,240,.28);--cl:#F5F8FE;--gu:#6C707E;--kw:#0033B3;--st:#067D17;--nu:#1750EB;--co:#6B6E78;--fn:#00627A;--tg:#0033B3;--pr:#871094;color-scheme:light;
 --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;--ui:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#868A91;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#6F737A;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#7A7E85;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#868A91;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#6F737A;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#7A7E85;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#9A9EA6;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#858991;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#8E9299;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1E1F22;--pn:#2B2D30;--ln:#393B40;--fg:#DFE1E5;--dm:#9A9EA6;--ac:#548AF7;--sel:rgba(84,138,247,.38);--cl:#26282E;--gu:#858991;--kw:#CF8E6D;--st:#6AAB73;--nu:#2AACB8;--co:#8E9299;--fn:#56A8F5;--tg:#D5B778;--pr:#C77DBB;color-scheme:dark}
 html{height:100%;background:var(--pn);scroll-padding-top:env(safe-area-inset-top,0px)}
 body{height:100%;background:var(--bg);color:var(--fg);font:13px/1.3 var(--ui);display:flex;flex-direction:column;overflow:hidden;-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
-button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+button:focus-visible,input:focus-visible,select:focus-visible,[role=tab]:focus-visible,.row:focus-visible,.cprow:focus-visible,.qkrow:focus-visible,.si:focus-visible,.ffr:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .top{display:flex;align-items:center;gap:2px;height:44px;padding:0 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
 .top button{width:38px;height:38px;border-radius:8px;display:grid;place-items:center}
@@ -29,7 +30,10 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 .tab{display:flex;align-items:center;gap:6px;padding:0 4px 0 12px;white-space:nowrap;color:var(--dm);border-bottom:3px solid transparent;flex:none}
 .tab.on{color:var(--fg);border-bottom-color:var(--ac);background:var(--bg)}
 .tab button{width:26px;height:26px;border-radius:6px;font-size:16px;color:var(--dm)}
+.tab button::before{content:"×"}
+.tab .dt::before{content:"●"}
 .fi{font:600 8px/14px var(--ui);font-style:normal;width:17px;height:14px;text-align:center;border-radius:3px;flex:none}
+.fi::before{content:attr(data-t)}
 .fd{display:flex;flex-direction:column;gap:4px;padding:5px 6px;background:var(--pn);border-bottom:1px solid var(--ln)}
 .frw{display:flex;align-items:center;gap:4px}
 .fd input{flex:1;min-width:0;height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font:14px var(--mono)}
@@ -62,14 +66,17 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.on{background:var(--sel)}
 .row .chev{width:14px;flex:none;color:var(--dm);font-size:11px;text-align:center}
+.row .chev::before{content:attr(data-c)}
 .row .sp{width:14px;flex:none}
 .row .act{min-width:32px;height:32px;border-radius:6px;color:var(--dm);font-size:16px;padding:0}
+.row .act::before{content:"⋯"}
 .row .act:active,.row .chev:active{background:var(--ln)}
 .fld{width:15px;height:11px;flex:none;border-radius:2px;background:var(--gu);position:relative;margin-top:1px}
 .fld::before{content:"";position:absolute;left:0;top:-4px;width:7px;height:5px;border-radius:2px 2px 0 0;background:inherit}
 .dt{font:10px/14px var(--ui);font-style:normal;color:var(--ac);flex:none}
 .da{border-top:1px solid var(--ln);padding:8px;display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto}
-.da button{height:38px;border-radius:8px;text-align:left;padding:0 10px}
+.da button{height:38px;border-radius:8px;text-align:left;padding:0 10px;flex:none}
+.da input{flex:none}
 .da button:active{background:var(--ln)}
 .da input{height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ac);background:var(--bg);color:var(--fg);font:14px var(--mono)}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
@@ -88,6 +95,18 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .npf{padding:10px 14px;border-top:1px solid var(--ln);background:var(--pn);flex:none}
 .npf button{width:100%;height:44px;border-radius:8px;background:var(--ac);color:#fff;font-size:14px;font-weight:600}
 .npf button:disabled{opacity:.55}
+.kbtop{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--ln);flex:none}
+.kbtop select{flex:1;min-width:0;height:38px;padding:0 8px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:13px var(--ui)}
+.kbtop button{height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);font-size:13px;flex:none}
+.kbn{margin:0;padding:8px 14px;color:var(--dm);font-size:12px;flex:none}
+#kbchips{flex:1;overflow:auto;padding:8px 12px 20px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.kbchip{min-width:44px;height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);font:500 14px var(--mono);color:var(--fg)}
+.kbchip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+#cpl{flex:1;overflow:auto}
+.cprow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--ln);cursor:pointer}
+.cprow:active,.cprow.on{background:var(--sel)}
+.cprow span{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cprow kbd{font:11px var(--mono);color:var(--dm);border:1px solid var(--ln);border-radius:4px;padding:1px 5px;background:var(--pn);flex:none}
 .sc{position:fixed;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.sc input{margin:8px;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}#sg{flex:1;overflow:auto}.si{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln);align-items:baseline;cursor:pointer}.si:active{background:var(--sel)}.si b{font:500 13px var(--mono);color:var(--ac);min-width:96px}.si span{font:12px var(--mono);color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stg{padding:4px 16px;display:flex;flex-direction:column;overflow:auto}
 .stg .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--ln);font-size:14px;padding:6px 0}
@@ -99,6 +118,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .stg .seg button{height:36px;min-width:44px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:14px var(--mono)}
 .stg .seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
 .stg input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--ac);flex:none}
+.sbtn{height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:13px;flex:none}
 #qkl,#ffl{flex:1;overflow:auto}
 .qkrow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--ln);cursor:pointer}
 .qkrow:active{background:var(--sel)}
@@ -117,6 +137,36 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .ffr b{color:var(--dm);font-weight:400;min-width:34px;text-align:right;flex:none}
 .ffr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ffr mark{background:var(--ac);color:#fff;border-radius:2px}
+@media (min-width:720px){
+  body{padding-left:260px;transition:padding-left .22s}
+  body.noside{padding-left:0}
+  .dr{width:260px;transform:none}
+  body.o .dr{transform:none}
+  body.noside .dr{transform:translateX(-100%)}
+  .scrim{display:none!important}
+  .da{max-height:46vh}
+}
+body.big{font-size:15px}
+body.big .top{height:50px}
+body.big .top button{width:44px;height:44px}
+body.big .tabs{min-height:42px}
+body.big .tab{font-size:14px}
+body.big .tab button{width:32px;height:32px}
+body.big .sb{height:28px;font-size:13px}
+body.big .keys button{min-width:44px;height:42px;font-size:16px}
+body.big .row{height:48px;font-size:15px}
+body.big .row .act{min-width:40px;height:40px}
+body.big .da button{height:44px;font-size:15px}
+body.big .da input,body.big #npn,body.big .sc input{height:44px;font-size:16px}
+body.big .sc .rh{font-size:14px}
+body.big .si{font-size:14px}
+body.big .si b{font-size:14px}
+body.big .cprow span{font-size:15px}
+body.big .cprow kbd{font-size:12px}
+body.big .tpl .tinfo b{font-size:16px}
+body.big .tpl .tinfo span,body.big .tpl .tfiles{font-size:12px}
+body.big .stg .srow{font-size:16px;min-height:60px}
+body.big .kbn,body.big .nphint{font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .bn{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:12px}
 .bn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,17 +190,17 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 </head>
 <body>
 <header class="top">
-  <button id="menu" aria-label="Open project files"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <div class="crumb"><span id="croot">Pocket Code</span><b id="csep" hidden>›</b><span id="cf"></span></div>
-  <button id="findb" aria-label="Find in file"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
-  <button id="runb" class="go" aria-label="Run file"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
+  <button id="menu" aria-label="Open project files" aria-expanded="false"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="crumb" aria-label="Current file"><span id="croot">Pocket Code</span><b id="csep" hidden>›</b><span id="cf"></span></div>
+  <button id="findb" aria-label="Find in file"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
+  <button id="runb" class="go" aria-label="Run file"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button>
 </header>
-<nav class="tabs" id="tabs"></nav>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Open files"></nav>
 <div class="fd" id="fd" hidden>
   <div class="frw">
     <input id="fq" placeholder="Find in file" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Find in file">
     <button id="fm" class="tg" aria-pressed="false" aria-label="Match case">Aa</button>
-    <span id="fc"></span>
+    <span id="fc" role="status" aria-live="polite"></span>
     <button id="fp" aria-label="Previous match">↑</button><button id="fn" aria-label="Next match">↓</button><button id="fx" aria-label="Close find">×</button>
   </div>
   <div class="frw">
@@ -160,13 +210,13 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 </div>
 <div class="bn" id="bn" hidden><span id="bt"></span><button id="bb">Reload</button><button id="bx" aria-label="Dismiss">×</button></div>
 <main class="ed"><div id="ed"></div><div class="empty" id="emp" hidden><b>No folder open</b><p>Pocket Code edits files directly in a folder on your phone. Open a folder, then start a project or create a file.</p><button id="of2">Open folder…</button></div></main>
-<section class="rn" id="rn" hidden>
+<section class="rn" id="rn" aria-label="Run output" hidden>
   <div class="rh"><span>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel">×</button></div>
   <pre id="ro"></pre>
   <iframe id="rf" sandbox="allow-scripts" title="HTML preview" hidden></iframe>
 </section>
-<div class="keys" id="keys"></div>
-<footer class="sb"><span id="pos">1:1</span><span id="lg"></span></footer>
+<div class="keys" id="keys" role="toolbar" aria-label="Symbol keys"></div>
+<footer class="sb" aria-label="Status"><span id="pos">1:1</span><span id="lg"></span></footer>
 <section class="sc" id="sc" hidden><div class="rh"><span><b>Shortcuts</b> · <span id="sl"></span></span><button id="sx" aria-label="Close shortcuts">×</button></div><input id="sq" placeholder="Filter, e.g. sout, for, print" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Filter shortcuts"><div id="sg"></div></section>
 <section class="sc" id="es" hidden>
   <div class="rh"><span><b>Editor settings</b></span><button id="ex" aria-label="Close settings">×</button></div>
@@ -175,7 +225,15 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <div class="srow"><span>Tab size</span><div class="seg" id="tabseg"><button data-tab="2">2</button><button data-tab="4">4</button><button data-tab="8">8</button></div></div>
     <label class="srow"><span>Word wrap</span><input type="checkbox" id="sw"></label>
     <label class="srow"><span>Line numbers &amp; folding</span><input type="checkbox" id="sn"></label>
+    <label class="srow"><span>Large text</span><input type="checkbox" id="slt"></label>
+    <div class="srow"><span>Key bar</span><button id="kbb" class="sbtn">Customize…</button></div>
   </div>
+</section>
+<section class="sc" id="kb" role="dialog" aria-modal="true" aria-label="Key bar settings" hidden>
+  <div class="rh"><span><b>Key bar</b> · <span id="kbl"></span></span><button id="kbx" aria-label="Close key bar settings">×</button></div>
+  <div class="kbtop"><select id="kbsel" aria-label="Key bar language"></select><button id="kbrst">Reset</button></div>
+  <p class="kbn">Tap keys to show or hide them on the key bar for this language.</p>
+  <div id="kbchips"></div>
 </section>
 <section class="sc" id="qk" hidden>
   <div class="rh"><span><b>Go to file</b> · <span id="qks"></span></span><button id="qkx" aria-label="Close go to file">×</button></div>
@@ -195,20 +253,26 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   </div>
   <div id="ffl"></div>
 </section>
-<section class="np" id="np" hidden>
+<section class="np" id="np" role="dialog" aria-modal="true" aria-label="New project" hidden>
   <div class="rh"><span><b>New project</b> · <span id="nps"></span></span><button id="npx" aria-label="Close new project">×</button></div>
   <input id="npn" placeholder="Project name" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Project name">
   <p class="nphint">Creates a new folder with starter code and dependency files.</p>
   <div id="npt"></div>
   <div class="npf"><button id="npc">Create project</button></div>
 </section>
+<section class="sc" id="cp" role="dialog" aria-modal="true" aria-label="Command palette" hidden>
+  <div class="rh"><span><b>Command palette</b></span><button id="cpx" aria-label="Close command palette">×</button></div>
+  <input id="cpq" role="combobox" aria-expanded="true" aria-controls="cpl" aria-autocomplete="list" placeholder="Type a command" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Filter commands">
+  <div id="cpl" role="listbox" aria-label="Commands"></div>
+</section>
 <div class="scrim" id="scrim"></div>
-<aside class="dr" id="dr">
+<aside class="dr" id="dr" aria-label="Project files and actions">
   <div class="dh">Project<small id="wname">No folder open</small></div>
-  <div id="fl"></div>
+  <div id="fl" role="tree" aria-label="Project files"></div>
   <div class="da">
     <button id="of">Open folder…</button>
     <button id="clf" hidden>Close folder</button>
+    <button id="cpb">Command palette…</button>
     <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
     <button id="npb" hidden>+ New project…</button>
     <button id="nb">+ New file</button>
@@ -227,10 +291,10 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
     <button id="tg">Switch theme</button>
   </div>
 </aside>
-<div class="ss" id="ss" hidden></div>
-<section class="sh" id="sh" hidden><b id="st"></b><div id="si"></div></section>
-<div class="md" id="md" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
-<div class="to" id="to" hidden></div>
+<div class="ss" id="ss" aria-hidden="true" hidden></div>
+<section class="sh" id="sh" role="dialog" aria-modal="true" aria-label="File actions" hidden><b id="st"></b><div id="si"></div></section>
+<div class="md" id="md" role="dialog" aria-modal="true" aria-label="Enter a name" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
+<div class="to" id="to" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>

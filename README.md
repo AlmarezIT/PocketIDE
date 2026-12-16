@@ -42,10 +42,21 @@ Every project also gets a README with its build/run commands. Dependencies are d
 ## Editor essentials
 - Find & replace from the magnifier: match case, next/previous, replace one, replace all.
 - Code folding and line numbers, toggleable.
-- "Editor settings…" in the drawer: font size 12–24, tab size 2/4/8, word wrap, line numbers & folding. Saved across launches.
+- "Editor settings…" in the drawer: font size 12–24, tab size 2/4/8, word wrap, line numbers & folding, and **Large text** for bigger controls and labels. Saved across launches.
 - "Go to line…" in the drawer, or Ctrl+G with a hardware keyboard.
 - Key bar `//` toggles a line comment; Ctrl+/ also works with a hardware keyboard.
 - Ctrl+F opens find, Alt+Up/Down moves a line, Shift+Alt+Down duplicates it.
+
+## Hardware keyboards and commands
+- Ctrl+S saves now, Ctrl+P opens Go to file, Ctrl+Shift+P opens the command palette, Ctrl+B toggles the sidebar, Ctrl+W closes the tab. Ctrl+Shift+F and Ctrl+Shift+H open find and replace in files.
+- The command palette (also in the drawer) lists every action that applies right now — create files and projects, search, import/export, settings, theme — with keyboard hints. Type to filter, use ↑/↓ and Enter, Escape to close.
+- Escape also closes the topmost panel, sheet or prompt.
+
+## Layout, key bar and accessibility
+- On tablets and landscape screens (720 px and wider) the project tree sits beside the editor; the menu button hides or shows it. On phones it stays a slide-out drawer.
+- "Editor settings… > Key bar > Customize…" lets you choose which symbol keys appear for each language. Choices are saved per language and apply when a file of that type is active.
+- The interface has screen-reader labels for the tree, tabs, key bar, dialogs and status messages, stronger contrast in both themes, visible keyboard focus, and the Large text option.
+- Large files stay responsive: typing does not rebuild the whole document string on every keypress, and autosave waits longer for documents over 200 KB. Workspace searches cache the file index briefly, so repeated searches and Go to file do not re-walk the whole folder each time.
 
 ## Finding your way around
 - "Go to file…" (Ctrl+P) lists every file in the workspace, filtered by name or path, with nested paths shown.

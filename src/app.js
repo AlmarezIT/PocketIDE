@@ -36,7 +36,7 @@ const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Mark
 const kind=n=>EXT[(n||'').split('.').pop().toLowerCase()]||'txt';
 const LANG={js:()=>javascript({jsx:true,typescript:true}),py:()=>python(),html:()=>html(),css:()=>css(),json:()=>json(),md:()=>markdown(),java:()=>java(),kt:()=>StreamLanguage.define(kotlin),cpp:()=>cpp(),cs:()=>StreamLanguage.define(csharp),rs:()=>rust(),go:()=>go(),php:()=>php(),sql:()=>sql(),yaml:()=>yaml(),xml:()=>xml()};
 const IC={js:['#F0B400','JS','#1E1F22'],ts:['#3178C6','TS','#fff'],py:['#3E7BFA','PY','#fff'],html:['#E8590C','H','#fff'],css:['#A64CDB','C','#fff'],json:['#7B7F87','{}','#fff'],md:['#5F6368','M','#fff'],java:['#E76F00','J','#fff'],kt:['#7F52FF','K','#fff'],c:['#5C8DBC','C','#fff'],h:['#5C8DBC','H','#fff'],cpp:['#5C8DBC','C+','#fff'],cs:['#68217A','C#','#fff'],rs:['#B7410E','RS','#fff'],go:['#00ADD8','GO','#fff'],php:['#777BB4','PHP','#fff'],sql:['#C0392B','SQL','#fff'],yml:['#CB171E','Y','#fff'],yaml:['#CB171E','Y','#fff'],xml:['#E8590C','<>','#fff']};
-const icon=n=>{const e=IC[n.split('.').pop().toLowerCase()]||['#7B7F87','·','#fff'];return '<i class="fi" style="background:'+e[0]+';color:'+e[2]+'">'+e[1]+'</i>'};
+const icon=n=>{const e=IC[n.split('.').pop().toLowerCase()]||['#7B7F87','·','#fff'];return '<i class="fi" aria-hidden="true" data-t="'+e[1]+'" style="background:'+e[0]+';color:'+e[2]+'"></i>'};
 
 const hs=HighlightStyle.define([
  {tag:[t.keyword,t.operatorKeyword,t.controlKeyword,t.modifier,t.definitionKeyword],color:'var(--kw)'},
@@ -127,6 +127,7 @@ async function loadKids(p){
 }
 const kidsOf=p=>Object.values(V.nodes).filter(n=>n.parent===p&&n.path!=='');
 function addNode(parent,r){
+  invalidateIndex();
   const path=npath(parent,r.name);
   if(V.nodes[path])return V.nodes[path];
   V.nodes[path]={id:r.id||path,name:r.name,path,parent,dir:!!r.dir,size:r.size||0,mtime:r.mtime||0,loaded:false,expanded:false};
@@ -140,7 +141,7 @@ async function ensurePath(path){
 }
 
 function resetWorkspace(){
-  clearTimeout(tmr);
+  clearTimeout(tmr);invalidateIndex();
   V.mode='none';V.root=null;V.nodes={};
   S.files={};S.open=[];S.active=null;cache={};cur=null;V.dirty.clear();V.stats={};
   $('#bn').hidden=true;bnRun=null;
@@ -168,7 +169,7 @@ function readPref(){try{return JSON.parse(localStorage.getItem('pc3'))||{}}catch
 // ---- editor settings ----
 // Stored separately from the workspace pref so a settings change never touches it.
 const EK='pc4';
-const ED={font:14,tab:2,wrap:false,gut:true};
+const ED={font:14,tab:2,wrap:false,gut:true,big:false};
 try{Object.assign(ED,JSON.parse(localStorage.getItem(EK))||{})}catch(e){}
 const saveED=()=>{try{localStorage.setItem(EK,JSON.stringify(ED))}catch(e){}};
 const cfgC=new Compartment(),gutC=new Compartment();
@@ -177,9 +178,11 @@ const cfgExt=()=>[EditorState.tabSize.of(ED.tab),ED.wrap?EditorView.lineWrapping
 const gutExt=()=>ED.gut?[lineNumbers(),highlightActiveLineGutter(),foldGutter()]:[];
 function applyED(){
   saveED();
+  document.body.classList.toggle('big',!!ED.big);
   if(S.active!=null)view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
   status();tabs();syncSettings();
 }
+document.body.classList.toggle('big',!!ED.big);
 
 // ---- inline suggestions ----
 class Ghost extends WidgetType{
@@ -232,6 +235,10 @@ const searchHi=ViewPlugin.fromClass(class{
 const keyF=Prec.highest(keymap.of([
   {key:'Mod-f',run:()=>{findOpen();return true}},
   {key:'Mod-p',run:()=>{quickOpen();return true}},
+  {key:'Mod-s',run:()=>{saveNow();return true}},
+  {key:'Mod-b',run:()=>{toggleSidebar();return true}},
+  {key:'Mod-w',run:()=>{if(S.active==null)return false;closeF(S.active);return true}},
+  {key:'Mod-Shift-p',run:()=>{openPalette();return true}},
   {key:'Mod-Shift-f',run:()=>{openFindFiles(false);return true}},
   {key:'Mod-Shift-h',run:()=>{openFindFiles(true);return true}},
   {key:'Mod-g',run:()=>{goLine();return true}},
@@ -241,28 +248,64 @@ const keyF=Prec.highest(keymap.of([
   {key:'Shift-Alt-ArrowDown',run:copyLineDown},
   {key:'Tab',run:accept}
 ]));
-const ext=n=>[keyF,highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
+const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '+base(n)}),highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
  keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
- EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){S.files[S.active]=u.state.doc.toString();if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
-const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
+ EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
+const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
-const sv=()=>{clearTimeout(tmr);const n=S.active;if(n==null)return;tmr=setTimeout(()=>wr(n),400)};
+// Big files: do not rebuild the whole document string on every keypress. The live
+// editor state is the source of truth; text is materialised when saving or when a
+// feature (run, share, search) asks for it.
+const docText=n=>{
+  if(n==null)return '';
+  if(n===S.active)return view.state.doc.toString();
+  const st=cache[n];
+  return st?st.doc.toString():(S.files[n]!==undefined?S.files[n]:'');
+};
+const sv=()=>{
+  clearTimeout(tmr);const n=S.active;if(n==null)return;
+  const big=view.state.doc.length>200000;
+  tmr=setTimeout(()=>wr(n),big?1200:400);
+};
 async function wr(n){
-  try{await F.write(n,S.files[n]);if(V.dirty.delete(n))tabState()}
-  catch(e){if(!V.dirty.has(n)){V.dirty.add(n);tabState()}toast('Save failed: '+base(n))}
+  try{
+    const data=docText(n);
+    S.files[n]=data;
+    await F.write(n,data);
+    if(V.dirty.delete(n))tabState();
+    return true;
+  }catch(e){
+    if(!V.dirty.has(n)){V.dirty.add(n);tabState()}
+    toast('Save failed: '+base(n));
+    return false;
+  }
+}
+async function saveNow(){
+  if(S.active==null||S.files[S.active]===undefined)return false;
+  clearTimeout(tmr);
+  const n=S.active,ok=await wr(n);
+  for(const p of S.open){
+    if(p!==n&&V.dirty.has(p))await wr(p);
+  }
+  if(ok)toast('Saved '+base(n));
+  return ok;
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.active)wr(S.active)});
 
 function status(s){s=s||view.state;const h=s.selection.main.head,l=s.doc.lineAt(h);$('#pos').textContent=l.number+':'+(h-l.from+1)}
 function load(){
-  if(cur&&S.files[cur]!==undefined)cache[cur]=view.state;
+  if(cur!=null&&S.files[cur]!==undefined){
+    clearTimeout(tmr);
+    cache[cur]=view.state;S.files[cur]=view.state.doc.toString();
+    if(V.dirty.has(cur))wr(cur);
+  }
   cur=S.active;
   if(cur!=null&&S.files[cur]!==undefined){
     if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
     view.setState(cache[cur]);
     view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
   }else view.setState(empty());
-  tabs();tree();status();savePref();
+  tabs();tree();status();renderKeys();savePref();
 }
 function ins(s,back){
   if(!S.active)return;view.focus();const r=view.state.selection.main;
@@ -274,10 +317,21 @@ function tabs(){
   const tb=$('#tabs');tb.innerHTML='';
   S.open.forEach(n=>{
     const d=document.createElement('div');d.className='tab'+(n===S.active?' on':'');
-    d.innerHTML=icon(n)+'<span></span>'+(V.dirty.has(n)?'<em class="dt">●</em>':'')+'<button>×</button>';
+    d.setAttribute('role','tab');d.setAttribute('aria-selected',n===S.active?'true':'false');d.setAttribute('aria-label',n);
+    d.tabIndex=0;
+    d.innerHTML=icon(n)+'<span></span>'+(V.dirty.has(n)?'<em class="dt" aria-hidden="true"></em>':'')+'<button></button>';
     d.children[1].textContent=base(n);d.title=n;
     d.lastChild.setAttribute('aria-label','Close '+base(n));
     d.onclick=()=>openF(n);d.lastChild.onclick=e=>{e.stopPropagation();closeF(n)};
+    d.onkeydown=e=>{
+      if(e.target!==d)return;
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();openF(n)}
+      else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        const i=S.open.indexOf(n),j=(i+(e.key==='ArrowRight'?1:-1)+S.open.length)%S.open.length;
+        const next=tb.children[j];if(next)next.focus();
+      }
+    };
     tb.appendChild(d);
   });
   const a=tb.querySelector('.on');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'});
@@ -287,7 +341,7 @@ function tabs(){
 function tabState(){
   [...$('#tabs').children].forEach((d,i)=>{
     const on=V.dirty.has(S.open[i]),dot=d.querySelector('.dt');
-    if(on&&!dot){const em=document.createElement('em');em.className='dt';em.textContent='●';d.insertBefore(em,d.lastChild)}
+    if(on&&!dot){const em=document.createElement('em');em.className='dt';em.setAttribute('aria-hidden','true');d.insertBefore(em,d.lastChild)}
     else if(!on&&dot)dot.remove();
   });
 }
@@ -313,7 +367,7 @@ function tree(){
   if(V.mode!=='folder'){
     const note=document.createElement('div');note.className='treenote';
     note.textContent='No folder open yet. Use “Open folder…” below to pick a folder on your phone.';
-    l.appendChild(note);syncModeUI();return;
+    l.appendChild(note);syncModeUI();syncMenu();return;
   }
   const walk=(parent,depth)=>{
     const kids=kidsOf(parent).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name));
@@ -321,17 +375,24 @@ function tree(){
       const r=document.createElement('div');
       r.className='row'+(n.path===S.active?' on':'');
       r.style.paddingLeft=(8+depth*14)+'px';
-      r.innerHTML=(n.dir?'<span class="chev">'+(n.expanded?'▾':'▸')+'</span>':'<span class="sp"></span>')+(n.dir?'<i class="fld"></i>':icon(n.name))+'<span></span><button class="act" aria-label="Actions for '+n.name+'">⋯</button>';
+      r.setAttribute('role','treeitem');r.setAttribute('aria-level',String(depth+1));
+      r.setAttribute('aria-label',n.name+(n.dir?(n.expanded?', expanded':', collapsed'):''));
+      if(n.dir)r.setAttribute('aria-expanded',n.expanded?'true':'false');
+      if(n.path===S.active)r.setAttribute('aria-selected','true');
+      r.tabIndex=0;
+      r.innerHTML=(n.dir?'<span class="chev" aria-hidden="true" data-c="'+(n.expanded?'▾':'▸')+'"></span>':'<span class="sp"></span>')+(n.dir?'<i class="fld"></i>':icon(n.name))+'<span></span><button class="act" aria-label="Actions for '+n.name+'"></button>';
       r.children[2].textContent=n.name;
       const act=r.lastChild;
       act.onclick=e=>{e.stopPropagation();nodeSheet(n)};
-      r.onclick=()=>{if(n.dir)toggleDir(n.path);else{openF(n.path);drawer(0)}};
+      const open=()=>{if(n.dir)toggleDir(n.path);else{openF(n.path);drawer(0)}};
+      r.onclick=open;
+      r.onkeydown=e=>{if(e.target!==r)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};
       l.appendChild(r);
       if(n.dir&&n.expanded)walk(n.path,depth+1);
     }
   };
   walk('',0);
-  syncModeUI();
+  syncModeUI();syncMenu();
 }
 
 async function toggleDir(path){
@@ -350,12 +411,33 @@ async function openF(path){
   S.active=path;dl=null;load();
 }
 function closeF(n){
+  if(n!==S.active&&V.dirty.has(n))wr(n);
   const i=S.open.indexOf(n);S.open.splice(i,1);
   if(S.active===n)S.active=S.open[Math.min(i,S.open.length-1)]||null;
   load();
 }
-function drawer(o){document.body.classList.toggle('o',!!o);if(o)tree()}
-$('#menu').onclick=()=>drawer(1);$('#scrim').onclick=()=>drawer(0);
+const isWide=()=>matchMedia('(min-width:720px)').matches;
+function syncMenu(){
+  const m=$('#menu'),open=isWide()?!document.body.classList.contains('noside'):document.body.classList.contains('o');
+  m.setAttribute('aria-label',isWide()?(open?'Hide project files':'Show project files'):'Open project files');
+  m.setAttribute('aria-expanded',open?'true':'false');
+}
+function drawer(o){
+  if(isWide()){
+    if(o)document.body.classList.remove('noside');
+    tree();
+    return;
+  }
+  document.body.classList.toggle('o',!!o);syncMenu();if(o)tree();
+}
+function toggleSidebar(){
+  if(isWide()){
+    document.body.classList.toggle('noside');syncMenu();
+    if(!document.body.classList.contains('noside'))tree();
+  }else drawer(document.body.classList.contains('o')?0:1);
+}
+$('#menu').onclick=toggleSidebar;$('#scrim').onclick=()=>drawer(0);
+matchMedia('(min-width:720px)').addEventListener('change',()=>{document.body.classList.remove('o');syncMenu();tree()});
 
 // ---- folder picker + folder lifecycle ----
 async function pickFolder(){
@@ -585,7 +667,8 @@ async function rebase(path){
 function repath(oldP,newP){
   // Keep the live editor state with the file when its path changes; the cached
   // state can otherwise still be the empty document from when it was opened.
-  if(cur!=null&&S.files[cur]!==undefined)cache[cur]=view.state;
+  clearTimeout(tmr);invalidateIndex();
+  if(cur!=null&&S.files[cur]!==undefined){cache[cur]=view.state;S.files[cur]=view.state.doc.toString()}
   const fix=k=>k===oldP?newP:k.startsWith(oldP+'/')?newP+k.slice(oldP.length):k;
   const nodes={};
   for(const k in V.nodes){
@@ -603,6 +686,7 @@ function repath(oldP,newP){
   if(kind(base(oldP))!==kind(base(newP)))delete cache[newP];
   const st={};for(const k in V.stats)st[fix(k)]=V.stats[k];V.stats=st;
   V.dirty=new Set([...V.dirty].map(fix));
+  if(S.active!=null&&V.dirty.has(S.active))sv();
 }
 
 function delSheet(n){
@@ -625,6 +709,7 @@ async function rmNode(n){
   await detach(n.path);
 }
 async function detach(path){
+  invalidateIndex();
   const drop=k=>k===path||k.startsWith(path+'/');
   for(const k in V.nodes)if(drop(k))delete V.nodes[k];
   for(const k in S.files)if(drop(k))delete S.files[k];
@@ -713,19 +798,20 @@ $('#if').onchange=async e=>{
       first=first||p;
     }catch(err){toast('Import failed for '+f.name)}
   }
-  e.target.value='';
+  e.target.value='';invalidateIndex();
   if(first){await openF(first);drawer(0)}else tree();
 };
 
 $('#sb').onclick=async()=>{
   const n=S.active;if(!n)return;
+  const text=docText(n);S.files[n]=text;
   try{
     const name=base(n);
-    await Filesystem.writeFile({path:name,data:S.files[n],directory:Directory.Cache,encoding:ENC});
+    await Filesystem.writeFile({path:name,data:text,directory:Directory.Cache,encoding:ENC});
     const {uri}=await Filesystem.getUri({path:name,directory:Directory.Cache});
     await Share.share({title:name,files:[uri]});
   }catch(e){
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([S.files[n]]));a.download=base(n);a.click();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=base(n);a.click();
   }
 };
 
@@ -777,6 +863,7 @@ $('#iz').onchange=async e=>{
         const q=npath(parent,r.name||name);S.files[q]=strFromU8(u);await F.write(q,S.files[q]);V.dirty.delete(q);
       }
     }
+    invalidateIndex();
     for(const k in V.nodes)if(V.nodes[k].dir)V.nodes[k].loaded=false;
     await loadKids('');
     tree();toast('Imported zip');
@@ -794,6 +881,7 @@ async function checkDisk(){
 }
 async function reloadDisk(path){
   try{
+    invalidateIndex();
     const d=await F.read(path);
     const wasActive=S.active===path;
     S.files[path]=d;delete cache[path];
@@ -813,14 +901,157 @@ try{const th=localStorage.getItem('pocketcode1t');if(th)document.documentElement
 
 // ---- key bar ----
 const K=[['⚡'],['Tab','  '],['(','()',1],[')',')'],['{','{}',1],['}','}'],['[','[]',1],[']',']'],['<','<'],['>','>'],['"','""',1],["'","''",1],[';',';'],['=','='],['/','/'],['//'],['↶'],['↷']];
-const kb=$('#keys');
-K.forEach(([l,s,b])=>{
-  const e=document.createElement('button');e.textContent=l;
-  e.setAttribute('aria-label',l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':l==='//'?'Toggle comment':'Insert '+l);
-  e.onclick=()=>{if(l==='⚡'){shortcuts();return}if(!S.active)return;if(l==='↶'){view.focus();undo(view)}else if(l==='↷'){view.focus();redo(view)}else if(l==='//'){view.focus();toggleComment(view)}else if(!(l==='Tab'&&accept(view)))ins(s,b)};
-  kb.appendChild(e);
-});
-kb.onpointerdown=e=>e.preventDefault();
+const kbAll=K.map(k=>k[0]);
+const KBK='pc6';
+let kbStore={};
+try{const o=JSON.parse(localStorage.getItem(KBK)||'{}');if(o&&typeof o==='object'&&!Array.isArray(o))kbStore=o}catch(e){}
+const kbGet=k=>{
+  const a=kbStore[k];
+  if(!Array.isArray(a))return kbAll.slice();
+  return kbAll.filter(x=>a.includes(x));
+};
+const kbSave=()=>{try{localStorage.setItem(KBK,JSON.stringify(kbStore))}catch(e){}};
+const kbKinds=Object.keys(LG);
+const kbAria=l=>l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':l==='//'?'Toggle comment':l==='Tab'?'Tab key':'Insert '+l;
+function renderKeys(){
+  const box=$('#keys');box.innerHTML='';
+  const list=kbGet(kind(S.active));
+  box.hidden=!list.length;
+  for(const l of list){
+    const def=K.find(k=>k[0]===l);if(!def)continue;
+    const [,s,b]=def;
+    const e=document.createElement('button');e.type='button';e.textContent=l;
+    e.setAttribute('aria-label',kbAria(l));
+    e.onclick=()=>{
+      if(l==='⚡'){shortcuts();return}
+      if(!S.active)return;
+      if(l==='↶'){view.focus();undo(view)}
+      else if(l==='↷'){view.focus();redo(view)}
+      else if(l==='//'){view.focus();toggleComment(view)}
+      else if(!(l==='Tab'&&accept(view)))ins(s,b);
+    };
+    box.appendChild(e);
+  }
+}
+$('#keys').onpointerdown=e=>e.preventDefault();
+let kbLang='txt',kbBack=false;
+function renderKB(){
+  $('#kbl').textContent=LG[kbLang]||LG.txt;
+  $('#kbsel').value=kbLang;
+  const on=kbGet(kbLang),box=$('#kbchips');box.innerHTML='';
+  for(const l of kbAll){
+    const b=document.createElement('button');b.type='button';b.className='kbchip'+(on.includes(l)?' on':'');
+    b.textContent=l;b.setAttribute('aria-pressed',on.includes(l)?'true':'false');
+    b.setAttribute('aria-label',(on.includes(l)?'Hide ':'Show ')+kbAria(l));
+    b.onclick=()=>{
+      const cur=kbGet(kbLang);
+      const next=cur.includes(l)?cur.filter(x=>x!==l):[...cur,l];
+      kbStore[kbLang]=kbAll.filter(x=>next.includes(x));kbSave();
+      renderKB();renderKeys();
+    };
+    box.appendChild(b);
+  }
+}
+function openKeyBar(back){
+  drawer(0);kbBack=!!back;
+  $('#es').hidden=true;
+  kbLang=S.active!=null?kind(S.active):'txt';
+  const sel=$('#kbsel');sel.innerHTML='';
+  for(const k of kbKinds){const o=document.createElement('option');o.value=k;o.textContent=LG[k];sel.appendChild(o)}
+  $('#kb').hidden=false;renderKB();
+}
+function closeKeyBar(){
+  $('#kb').hidden=true;
+  if(kbBack){syncSettings();$('#es').hidden=false}
+}
+$('#kbb').onclick=()=>openKeyBar(true);
+$('#kbx').onclick=closeKeyBar;
+$('#kbsel').onchange=()=>{kbLang=$('#kbsel').value;renderKB()};
+$('#kbrst').onclick=()=>{delete kbStore[kbLang];kbSave();renderKB();renderKeys()};
+
+// ---- command palette ----
+const modName=/Mac|iPhone|iPad/.test(navigator.platform||'')?'⌘':'Ctrl';
+let cpCommands=[],cpHits=[],cpSel=0,cpRows=[];
+function paletteCommands(){
+  const list=[];
+  const folder=V.mode==='folder',file=folder&&S.active!=null;
+  if(file){
+    list.push(
+      {label:'Save',hint:modName+'+S',run:saveNow},
+      {label:'Close tab',hint:modName+'+W',run:()=>{if(S.active!=null)closeF(S.active)}},
+      {label:'Find in file…',hint:modName+'+F',run:findOpen},
+      {label:'Go to line…',hint:modName+'+G',run:goLine},
+      {label:'Run file',run:()=>$('#runb').click()},
+      {label:'Share current file…',run:()=>$('#sb').click()}
+    );
+  }
+  if(!folder){
+    list.push({label:'Open folder…',run:pickFolder});
+  }else{
+    list.push(
+      {label:'New file',keywords:'create',run:()=>$('#nb').click()},
+      {label:'New folder…',keywords:'create directory',run:()=>newHere('',true)},
+      {label:'New project…',keywords:'template create',run:openNewProject},
+      {label:'Go to file…',hint:modName+'+P',keywords:'quick open jump',run:quickOpen},
+      {label:'Find in files…',hint:modName+'+Shift+F',keywords:'search workspace',run:()=>openFindFiles(false)},
+      {label:'Replace in files…',hint:modName+'+Shift+H',keywords:'search workspace',run:()=>openFindFiles(true)},
+      {label:'Import files…',run:()=>$('#ib').click()},
+      {label:'Import zip…',run:()=>$('#izb').click()},
+      {label:'Export zip…',run:exportZip},
+      {label:'Close folder',danger:true,run:()=>$('#clf').click()}
+    );
+  }
+  list.push(
+    {label:'Toggle project sidebar',hint:modName+'+B',run:toggleSidebar},
+    {label:'Shortcuts…',keywords:'snippets abbreviations',run:shortcuts},
+    {label:'Editor settings…',keywords:'font wrap line numbers',run:openSettings},
+    {label:'Key bar settings…',keywords:'keyboard symbols',run:()=>openKeyBar(false)},
+    {label:'Switch theme',keywords:'dark light',run:()=>$('#tg').click()}
+  );
+  if(folder)list.push({label:'Open folder…',run:pickFolder});
+  return list;
+}
+function renderPalette(){
+  const q=$('#cpq').value.trim().toLowerCase();
+  cpHits=cpCommands.filter(c=>!q||(c.label+' '+(c.keywords||'')).toLowerCase().includes(q));
+  if(cpSel>=cpHits.length)cpSel=Math.max(0,cpHits.length-1);
+  const box=$('#cpl');box.innerHTML='';cpRows=[];
+  if(!cpHits.length){box.textContent='No matching commands';return}
+  cpHits.forEach((c,i)=>{
+    const r=document.createElement('div');
+    r.className='cprow'+(i===cpSel?' on':'');r.setAttribute('role','option');
+    r.setAttribute('aria-selected',i===cpSel?'true':'false');r.tabIndex=-1;
+    const s=document.createElement('span');s.textContent=c.label;r.appendChild(s);
+    if(c.hint){const k=document.createElement('kbd');k.textContent=c.hint;r.appendChild(k)}
+    r.onclick=()=>runPalette(c);
+    r.onmouseenter=()=>{if(cpSel!==i){cpSel=i;markPalette()}};
+    box.appendChild(r);cpRows.push(r);
+  });
+}
+function markPalette(){
+  cpRows.forEach((r,i)=>{r.classList.toggle('on',i===cpSel);r.setAttribute('aria-selected',i===cpSel?'true':'false')});
+  if(cpRows[cpSel])cpRows[cpSel].scrollIntoView({block:'nearest'});
+}
+function movePalette(d){
+  if(!cpHits.length)return;
+  cpSel=(cpSel+d+cpHits.length)%cpHits.length;markPalette();
+}
+function openPalette(){
+  drawer(0);
+  cpCommands=paletteCommands();cpSel=0;
+  $('#cpq').value='';$('#cp').hidden=false;renderPalette();
+  setTimeout(()=>$('#cpq').focus(),40);
+}
+function closePalette(){ $('#cp').hidden=true;cpHits=[];cpRows=[];$('#cpq').blur(); }
+function runPalette(c){ if(!c)return; closePalette();c.run(); }
+$('#cpb').onclick=openPalette;$('#cpx').onclick=closePalette;
+$('#cpq').oninput=()=>{cpSel=0;renderPalette()};
+$('#cpq').onkeydown=e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();movePalette(1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();movePalette(-1)}
+  else if(e.key==='Enter'){e.preventDefault();runPalette(cpHits[cpSel])}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePalette()}
+};
 
 // ---- shortcuts panel ----
 const sc=$('#sc');
@@ -855,7 +1086,7 @@ function find(d){
     return;
   }
   view.dispatch({effects:setSearchQuery.of(query())});
-  const hay=view.state.doc.toString(),cs=matchCase();
+  const hay=docText(S.active),cs=matchCase();
   const H=cs?hay:hay.toLowerCase(),N=cs?q:q.toLowerCase();
   let n=0,i=0;while((i=H.indexOf(N,i))!==-1){n++;i+=N.length}
   $('#fc').textContent=n?n+' found':'No results';
@@ -908,6 +1139,7 @@ function syncSettings(){
   [...document.querySelectorAll('#tabseg button')].forEach(b=>b.classList.toggle('on',+b.dataset.tab===ED.tab));
   $('#sw').checked=ED.wrap;
   $('#sn').checked=ED.gut;
+  $('#slt').checked=!!ED.big;
 }
 function openSettings(){drawer(0);syncSettings();$('#es').hidden=false}
 $('#edb').onclick=openSettings;$('#ex').onclick=()=>{$('#es').hidden=true};
@@ -916,13 +1148,15 @@ $('#fplus').onclick=()=>{ED.font=Math.min(24,ED.font+1);applyED()};
 [...document.querySelectorAll('#tabseg button')].forEach(b=>b.onclick=()=>{ED.tab=+b.dataset.tab;applyED()});
 $('#sw').onchange=()=>{ED.wrap=$('#sw').checked;applyED()};
 $('#sn').onchange=()=>{ED.gut=$('#sn').checked;applyED()};
+$('#slt').onchange=()=>{ED.big=$('#slt').checked;applyED()};
 
 // ---- workspace index, quick open, find in files ----
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
 const MAX_FILES=4000,MAX_SEARCH=600*1024,MAX_HITS=1000;
-let qkAll=[],qkToken=0,ffToken=0;
-
+let qkAll=[],qkToken=0,ffToken=0,wsIndex=null,wsIndexAt=0;
+function invalidateIndex(){wsIndex=null}
 async function workspaceFiles(){
+  if(wsIndex&&Date.now()-wsIndexAt<20000)return wsIndex;
   const out=[];
   const walk=async(id,path,depth)=>{
     if(out.length>=MAX_FILES)return;
@@ -936,9 +1170,15 @@ async function workspaceFiles(){
     }
   };
   if(V.root)await walk(V.root.id,'',0);
-  return out.sort((a,b)=>a.path.localeCompare(b.path));
+  out.sort((a,b)=>a.path.localeCompare(b.path));
+  wsIndex=out;wsIndexAt=Date.now();
+  return out;
 }
-const readIndexed=f=>f.path in S.files?Promise.resolve(S.files[f.path]):Folder.read({id:f.id}).then(r=>r.data);
+const readIndexed=f=>{
+  if(f.path===S.active)return Promise.resolve(docText(f.path));
+  if(f.path in S.files)return Promise.resolve(S.files[f.path]);
+  return Folder.read({id:f.id}).then(r=>r.data);
+};
 
 function qkScore(path,q){
   const p=path.toLowerCase(),n=base(p);
@@ -1062,7 +1302,7 @@ async function doReplace(q,repl,cs,files){
   let n=0,bad=0;const changed=new Set();
   for(const f of files){
     try{
-      const data=f.path in S.files?S.files[f.path]:await readIndexed(f);
+      const data=f.path===S.active?docText(f.path):(f.path in S.files?S.files[f.path]:await readIndexed(f));
       const out=replaceText(data,q,repl,cs);
       if(!out.n)continue;
       n+=out.n;changed.add(f.path);
@@ -1072,6 +1312,7 @@ async function doReplace(q,repl,cs,files){
       }else await Folder.write({id:f.id,data:out.data});
     }catch(e){bad++}
   }
+  invalidateIndex();
   if(S.active!=null&&changed.has(S.active)){cur=null;load()}
   else{tabs();if(S.active!=null)savePref()}
   tabState();
@@ -1126,30 +1367,64 @@ $('#ffq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if
 $('#ffz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
 
 // ---- run ----
+const textAt=p=>p===S.active?docText(p):(cache[p]?cache[p].doc.toString():(S.files[p]!==undefined?S.files[p]:null));
 const refFile=(ref,basePath)=>{
-  if(S.files[ref]!==undefined)return S.files[ref];
+  if(S.files[ref]!==undefined)return textAt(ref);
   const p=npath(dirOf(basePath),ref.replace(/^\.\//,''));
-  if(S.files[p]!==undefined)return S.files[p];
+  if(S.files[p]!==undefined)return textAt(p);
   const name=ref.split('/').pop();
   const hit=Object.keys(S.files).find(k=>k===name||k.endsWith('/'+name));
-  return hit?S.files[hit]:null;
+  return hit?textAt(hit):null;
 };
 function run(){
   const n=S.active;if(!n)return;
-  const k=kind(n),ro=$('#ro'),rf=$('#rf');
+  const k=kind(n),ro=$('#ro'),rf=$('#rf'),code=docText(n);S.files[n]=code;
   $('#rn').hidden=false;$('#rt').textContent=base(n);rf.hidden=true;ro.hidden=false;
   if(k==='js'){
     const out=[],f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
-    try{new Function('console',S.files[n])({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
+    try{new Function('console',code)({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
     ro.textContent=(out.join('\n')||'(no output)')+'\n\nProcess finished';
   }else if(k==='html'){
-    const h=S.files[n]
+    const h=code
       .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
       .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
     ro.hidden=true;rf.hidden=false;rf.srcdoc=h;
   }else ro.textContent='Run works with .js and .html files.';
 }
 $('#runb').onclick=run;$('#rx').onclick=()=>{$('#rn').hidden=true};
+
+// ---- hardware keyboard + Escape ----
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing)return;
+  if(e.key==='Escape'){
+    if(!$('#md').hidden){$('#mc').click();e.preventDefault();return}
+    if(!$('#ss').hidden){closeSheet();e.preventDefault();return}
+    if(!$('#cp').hidden){closePalette();e.preventDefault();return}
+    if(!$('#kb').hidden){closeKeyBar();e.preventDefault();return}
+    if(!$('#es').hidden){$('#es').hidden=true;e.preventDefault();return}
+    if(!$('#sc').hidden){sc.hidden=true;e.preventDefault();return}
+    if(!$('#qk').hidden){$('#qk').hidden=true;qkToken++;e.preventDefault();return}
+    if(!$('#ff').hidden){$('#ff').hidden=true;ffToken++;e.preventDefault();return}
+    if(!$('#np').hidden){closeNewProject();e.preventDefault();return}
+    if(!$('#fd').hidden){closeFind();e.preventDefault();return}
+    if(document.body.classList.contains('o')){drawer(0);e.preventDefault()}
+    return;
+  }
+  if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+  const k=e.key.toLowerCase();
+  let fn=null;
+  if(k==='s'&&!e.shiftKey)fn=saveNow;
+  else if(k==='p'&&e.shiftKey)fn=openPalette;
+  else if(k==='p')fn=quickOpen;
+  else if(k==='f'&&e.shiftKey)fn=()=>openFindFiles(false);
+  else if(k==='h'&&e.shiftKey)fn=()=>openFindFiles(true);
+  else if(k==='f')fn=findOpen;
+  else if(k==='g')fn=goLine;
+  else if(k==='b')fn=toggleSidebar;
+  else if(k==='w'&&!e.shiftKey)fn=()=>{if(S.active!=null)closeF(S.active)};
+  if(fn){e.preventDefault();fn()}
+});
+
 const vv=window.visualViewport;
 if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollTo(0,0)};vv.addEventListener('resize',f);vv.addEventListener('scroll',()=>scrollTo(0,0));f()}
 
