@@ -155,7 +155,7 @@ function resetWorkspace(){
   rawForms.clear();if(designer)designer.reset();
   $('#bn').hidden=true;bnRun=null;
   $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;$('#np').hidden=true;
-  $('#designer').hidden=true;$('#ed').hidden=false;
+  $('#designer').hidden=true;$('#ed').hidden=false;$('#recent').hidden=true;
 }
 
 async function mount(root){
@@ -163,6 +163,7 @@ async function mount(root){
   V.mode='folder';V.root={id:root.id,name:root.name||'folder'};V.nodes={};
   V.nodes['']={id:root.id,name:root.name||'folder',path:'',parent:null,dir:true,loaded:false,expanded:true,size:0,mtime:0};
   await loadKids('');
+  addRecent(root.name||'folder',root.id);
 }
 
 // ---- prefs ----
@@ -182,6 +183,21 @@ const EK='pc4';
 const ED={font:14,tab:2,wrap:false,gut:true,big:false};
 try{Object.assign(ED,JSON.parse(localStorage.getItem(EK))||{})}catch(e){}
 const saveED=()=>{try{localStorage.setItem(EK,JSON.stringify(ED))}catch(e){}};
+
+// ---- recent projects ----
+const RK='pc7';
+const MAX_RECENT=8;
+let recentProjects=[];
+function loadRecent(){try{recentProjects=JSON.parse(localStorage.getItem(RK))||[]}catch(e){recentProjects=[]}}
+function saveRecent(){try{localStorage.setItem(RK,JSON.stringify(recentProjects))}catch(e){}}
+function addRecent(name,id){
+  recentProjects=recentProjects.filter(r=>r.id!==id);
+  recentProjects.unshift({name,id,time:Date.now()});
+  if(recentProjects.length>MAX_RECENT)recentProjects.length=MAX_RECENT;
+  saveRecent();
+}
+function removeRecent(id){recentProjects=recentProjects.filter(r=>r.id!==id);saveRecent()}
+loadRecent();
 const cfgC=new Compartment(),gutC=new Compartment();
 const cfgExt=()=>[EditorState.tabSize.of(ED.tab),ED.wrap?EditorView.lineWrapping:[],
   EditorView.theme({'&':{fontSize:ED.font+'px'},'.cm-scroller':{lineHeight:Math.round(ED.font*1.5)+'px'}})];
@@ -317,6 +333,31 @@ function status(s){
   if(designer&&designer.isActive()){$('#pos').textContent=designer.mode()==='preview'?'Preview':'Design';return}
   s=s||view.state;const h=s.selection.main.head,l=s.doc.lineAt(h);$('#pos').textContent=l.number+':'+(h-l.from+1);
 }
+function renderRecent(){
+  const box=$('#recentList');const wrap=$('#recent');
+  if(!box||!wrap)return;
+  if(recentProjects.length===0){wrap.hidden=true;return}
+  wrap.hidden=false;
+  box.innerHTML='';
+  for(const r of recentProjects){
+    const row=document.createElement('div');row.className='rrow';
+    row.innerHTML='<span class="rname"></span><button class="rdel" aria-label="Remove">×</button>';
+    row.querySelector('.rname').textContent=r.name;
+    row.onclick=()=>{pickFolderById(r.id,r.name)};
+    row.querySelector('.rdel').onclick=e=>{e.stopPropagation();removeRecent(r.id);renderRecent()};
+    box.appendChild(row);
+  }
+}
+async function pickFolderById(id,name){
+  if(!Capacitor.isNativePlatform()){toast('Opening folders needs the Android app');return}
+  try{
+    if(S.active!=null)await wr(S.active);
+    const r=await Folder.current();
+    if(r&&r.id===id){await mount(r);load();return}
+    toast('Folder access changed — please pick it again');
+    pickFolder();
+  }catch(e){toast('Could not open folder')}
+}
 function load(){
   if(cur!=null&&S.files[cur]!==undefined){
     if(isFormFile(cur)&&!rawForms.has(cur)){
@@ -343,7 +384,7 @@ function load(){
       view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
     }else view.setState(empty());
   }
-  tabs();tree();status();renderKeys();savePref();syncDesignerStatus();
+  tabs();tree();status();renderKeys();renderRecent();savePref();syncDesignerStatus();
 }
 function ins(s,back){
   if(!S.active)return;view.focus();const r=view.state.selection.main;
@@ -1219,7 +1260,8 @@ $('#scb').onclick=shortcuts;$('#sx').onclick=()=>{sc.hidden=true};$('#sq').oninp
 
 // ---- find & replace ----
 const matchCase=()=>$('#fm').getAttribute('aria-pressed')==='true';
-const query=()=>new SearchQuery({search:$('#fq').value,replace:$('#fz').value,caseSensitive:matchCase()});
+const isRegex=()=>$('#fre').getAttribute('aria-pressed')==='true';
+const query=()=>new SearchQuery({search:$('#fq').value,replace:$('#fz').value,caseSensitive:matchCase(),regexp:isRegex()});
 function findOpen(){$('#fd').hidden=false;$('#fq').focus();$('#fq').select()}
 function closeFind(){
   $('#fd').hidden=true;
@@ -1232,9 +1274,18 @@ function find(d){
     return;
   }
   view.dispatch({effects:setSearchQuery.of(query())});
-  const hay=docText(S.active),cs=matchCase();
-  const H=cs?hay:hay.toLowerCase(),N=cs?q:q.toLowerCase();
-  let n=0,i=0;while((i=H.indexOf(N,i))!==-1){n++;i+=N.length}
+  const hay=docText(S.active),cs=matchCase(),re=isRegex();
+  let n=0;
+  if(re){
+    try{
+      const flags=cs?'g':'gi';
+      const rx=new RegExp(q,flags);
+      let m;while((m=rx.exec(hay))!==null){n++;rx.lastIndex=m.index+1}
+    }catch(e){$('#fc').textContent='Invalid regex';return}
+  }else{
+    const H=cs?hay:hay.toLowerCase(),N=cs?q:q.toLowerCase();
+    let i=0;while((i=H.indexOf(N,i))!==-1){n++;i+=N.length}
+  }
   $('#fc').textContent=n?n+' found':'No results';
   if(n&&d)(d>0?findNext:findPrevious)(view);
 }
@@ -1265,6 +1316,7 @@ $('#fq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find(e.shiftKey?-1
 $('#fz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceOne()}if(e.key==='Escape')closeFind()};
 $('#fn').onclick=()=>find(1);$('#fp').onclick=()=>find(-1);
 $('#fm').onclick=()=>{$('#fm').setAttribute('aria-pressed',matchCase()?'false':'true');find(0)};
+$('#fre').onclick=()=>{$('#fre').setAttribute('aria-pressed',isRegex()?'false':'true');find(0)};
 $('#fr1').onclick=replaceOne;$('#fra').onclick=replaceEvery;
 
 function goLine(){
@@ -1371,59 +1423,90 @@ function openFindFiles(replace){
   if(replace){$('#ffz').focus();$('#ffz').select()}
   else{$('#ffq').focus();$('#ffq').select()}
 }
-async function collectHits(q,cs){
-  const needle=cs?q:q.toLowerCase(),hits=[];
+async function collectHits(q,cs,re){
+  const hits=[];
   let skipped=0;
   let files=[];try{files=await workspaceFiles()}catch(e){}
   for(const f of files){
     if(f.size>MAX_SEARCH){skipped++;continue}
     let data;try{data=await readIndexed(f)}catch(e){continue}
     if(data.indexOf('\u0000')!==-1){skipped++;continue}
+    let rx;if(re){try{rx=new RegExp(q,cs?'g':'gi')}catch(e){continue}}
     const hay=cs?data:data.toLowerCase();
-    if(hay.indexOf(needle)===-1)continue;
-    const lines=data.split('\n');
-    for(let i=0;i<lines.length;i++){
-      const line=lines[i],H=cs?line:line.toLowerCase();
-      let at=0;
-      while((at=H.indexOf(needle,at))!==-1){
-        hits.push({f,line:i+1,col:at,len:q.length,text:line});
-        at+=needle.length||1;
+    if(re){
+      if(!rx.test(hay))continue;
+      const lines=data.split('\n');
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
+        let m;while((m=rx.exec(line))!==null){
+          hits.push({f,line:i+1,col:m.index,len:m[0].length,text:line});
+          rx.lastIndex=m.index+1;
+          if(hits.length>=MAX_HITS)break;
+        }
         if(hits.length>=MAX_HITS)break;
       }
-      if(hits.length>=MAX_HITS)break;
+    }else{
+      const needle=cs?q:q.toLowerCase();
+      if(hay.indexOf(needle)===-1)continue;
+      const lines=data.split('\n');
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i],H=cs?line:line.toLowerCase();
+        let at=0;
+        while((at=H.indexOf(needle,at))!==-1){
+          hits.push({f,line:i+1,col:at,len:q.length,text:line});
+          at+=needle.length||1;
+          if(hits.length>=MAX_HITS)break;
+        }
+        if(hits.length>=MAX_HITS)break;
+      }
     }
     if(hits.length>=MAX_HITS)break;
   }
   return {hits,skipped,files:files.length};
 }
+const isRegexFF=()=>$('#ffre').getAttribute('aria-pressed')==='true';
 async function runFindFiles(){
   const q=$('#ffq').value.trim();
   if(!q)return;
   const cs=$('#ffc').getAttribute('aria-pressed')==='true';
+  const re=isRegexFF();
   const token=++ffToken;
   $('#ffl').innerHTML='';$('#ffs').textContent='Searching…';
-  let res;try{res=await collectHits(q,cs)}catch(e){res={hits:[],skipped:0}}
+  let res;try{res=await collectHits(q,cs,re)}catch(e){res={hits:[],skipped:0}}
   if(token!==ffToken)return;
   const hits=res.hits,nFiles=new Set(hits.map(h=>h.f.path)).size;
   $('#ffs').textContent=hits.length?(hits.length>=(MAX_HITS)?MAX_HITS+'+':hits.length)+' in '+nFiles+(nFiles===1?' file':' files')+(res.skipped?' · '+res.skipped+' skipped':''):'No results';
   renderFF(hits);
 }
-async function countAll(q,cs){
+async function countAll(q,cs,re){
   const needle=cs?q:q.toLowerCase(),files=[];
   let total=0;
   let all=[];try{all=await workspaceFiles()}catch(e){}
+  let rx;if(re){try{rx=new RegExp(q,cs?'g':'gi')}catch(e){return{total:0,files:[]}}}
   for(const f of all){
     if(f.size>MAX_SEARCH)continue;
     let data;try{data=await readIndexed(f)}catch(e){continue}
     if(data.indexOf('\u0000')!==-1)continue;
     const hay=cs?data:data.toLowerCase();
-    let n=0,at=0;
-    while((at=hay.indexOf(needle,at))!==-1){n++;at+=needle.length||1}
+    let n=0,m;
+    if(re){
+      while((m=rx.exec(hay))!==null){n++;rx.lastIndex=m.index+1}
+    }else{
+      let at=0;while((at=hay.indexOf(needle,at))!==-1){n++;at+=needle.length||1}
+    }
     if(n){total+=n;files.push(f)}
   }
   return {total,files};
 }
-function replaceText(data,q,repl,cs){
+function replaceText(data,q,repl,cs,re){
+  if(re){
+    try{
+      const flags=cs?'g':'gi';
+      const rx=new RegExp(q,flags);
+      let n=0,out=data.replace(rx,()=>{n++;return repl});
+      return {data:n?out:data,n};
+    }catch(e){return{data,n:0}}
+  }
   const needle=cs?q:q.toLowerCase(),hay=cs?data:data.toLowerCase();
   let out='',i=0,at,n=0;
   while((at=hay.indexOf(needle,i))!==-1){out+=data.slice(i,at)+repl;i=at+needle.length;n++}
@@ -1433,23 +1516,24 @@ function replaceAllFiles(){
   const q=$('#ffq').value.trim(),repl=$('#ffz').value;
   if(!q)return;
   const cs=$('#ffc').getAttribute('aria-pressed')==='true';
+  const re=isRegexFF();
   $('#ffs').textContent='Counting…';
-  countAll(q,cs).then(c=>{
+  countAll(q,cs,re).then(c=>{
     if(!c.total){$('#ffs').textContent='No matches';toast('No matches to replace');return}
     const nf=c.files.length;
     $('#ffs').textContent=c.total+' matches in '+nf+(nf===1?' file':' files');
     sheet('Replace '+c.total+' '+(c.total===1?'match':'matches')+' in '+nf+(nf===1?' file':' files')+'?',[
-      {label:'Replace all',danger:true,run:()=>doReplace(q,repl,cs,c.files)},
+      {label:'Replace all',danger:true,run:()=>doReplace(q,repl,cs,re,c.files)},
       {label:'Cancel'}
     ]);
   }).catch(()=>{$('#ffs').textContent='Search failed'});
 }
-async function doReplace(q,repl,cs,files){
+async function doReplace(q,repl,cs,re,files){
   let n=0,bad=0;const changed=new Set();
   for(const f of files){
     try{
       const data=f.path===S.active?docText(f.path):(f.path in S.files?S.files[f.path]:await readIndexed(f));
-      const out=replaceText(data,q,repl,cs);
+      const out=replaceText(data,q,repl,cs,re);
       if(!out.n)continue;
       n+=out.n;changed.add(f.path);
       if(f.path in S.files){
@@ -1508,6 +1592,7 @@ $('#qkq').onkeydown=e=>{
 };
 $('#ffb').onclick=()=>openFindFiles(false);$('#ffx').onclick=()=>{$('#ff').hidden=true;ffToken++};
 $('#ffc').onclick=()=>{const b=$('#ffc');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')};
+$('#ffre').onclick=()=>{const b=$('#ffre');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')};
 $('#ffgo').onclick=runFindFiles;$('#ffra').onclick=replaceAllFiles;
 $('#ffq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
 $('#ffz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
@@ -1756,4 +1841,5 @@ designer=createDesigner({
     S.active=p.active&&S.open.includes(p.active)?p.active:S.open[0]||null;
   }
   load();
+  renderRecent();
 })();

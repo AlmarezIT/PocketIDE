@@ -79,6 +79,13 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .empty .ehint{margin-top:2px;font-size:11px;color:var(--dm);opacity:.85}
 .empty button{background:var(--ac);color:#fff;border-radius:4px;padding:9px 18px;font-size:13px;font-weight:500;margin-top:6px}
 .empty button:active{background:#2F65D9}
+.recent{width:100%;max-width:400px;margin-top:16px;text-align:left}
+.recent #recentList{display:flex;flex-direction:column;gap:4px}
+.recent .rrow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12.5px;cursor:pointer}
+.recent .rrow:active{background:var(--sel)}
+.recent .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .rdel{width:24px;height:24px;border-radius:4px;border:1px solid var(--ln);background:transparent;color:var(--dm);font-size:14px;display:grid;place-items:center}
+.recent .rdel:active{background:var(--danger);color:#fff}
 .treenote{padding:14px;color:var(--dm);font-size:12px;line-height:1.5}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 /* ---- run tool window ---- */
@@ -526,6 +533,7 @@ input.swrange:disabled{cursor:default}
     <svg class="fico" aria-hidden="true"><use href="#i-search"/></svg>
     <input id="fq" placeholder="Find in file" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Find in file">
     <button id="fm" class="tg" aria-pressed="false" aria-label="Match case">Aa</button>
+    <button id="fre" class="tg" aria-pressed="false" aria-label="Regular expression">.*</button>
     <span id="fc" role="status" aria-live="polite"></span>
     <button id="fp" aria-label="Previous match"><svg aria-hidden="true"><use href="#i-up"/></svg></button>
     <button id="fn" aria-label="Next match"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
@@ -543,6 +551,10 @@ input.swrange:disabled{cursor:default}
   <p>Pocket Code edits files directly in a folder on your phone. Open a folder to start a project or create a file.</p>
   <button id="of2">Open folder…</button>
   <p class="ehint">With a hardware keyboard: Ctrl+P for files, Ctrl+Shift+P for all actions.</p>
+  <div class="recent" id="recent" hidden>
+    <b style="display:block;margin:8px 0 4px;font-size:11px;color:var(--dm);text-transform:uppercase;letter-spacing:.06em">Recent projects</b>
+    <div id="recentList"></div>
+  </div>
 </div></main>
 <section class="rn" id="rn" aria-label="Run output" hidden>
   <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
@@ -591,6 +603,7 @@ input.swrange:disabled{cursor:default}
   <div class="ffbar">
     <input id="ffq" placeholder="Search all files" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Search all files">
     <button id="ffc" class="tg" aria-pressed="false" aria-label="Match case">Aa</button>
+    <button id="ffre" class="tg" aria-pressed="false" aria-label="Regular expression">.*</button>
     <button id="ffgo">Search</button>
   </div>
   <div class="ffbar">
