@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Android 5.1+" src="https://img.shields.io/badge/Android-5.1%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
-  <img alt="Version 1.14.5" src="https://img.shields.io/badge/version-1.14.5-3574F0?style=flat-square">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-3574F0?style=flat-square">
   <img alt="APK 5.2 MB" src="https://img.shields.io/badge/APK-5.2%20MB-6AAB73?style=flat-square">
   <img alt="No account needed" src="https://img.shields.io/badge/account-not%20required-9DA0A8?style=flat-square">
 </p>
@@ -38,7 +38,7 @@
 | <img src="docs/screenshots/05-find-in-files.png" width="220" alt="Find in files results"> | <img src="docs/screenshots/08-problems.png" width="220" alt="Problems panel"> | <img src="docs/screenshots/07-output.png" width="220" alt="Run output panel"> |
 | **Find & replace across project** | **Problems panel (lint errors)** | **Run output / console** |
 
-> **Note:** Screenshots above show v1.13 UI. New v1.14+ UI (bottom bar, live preview, run dropdown, sheets) screenshots coming soon.
+> **Note:** Screenshots above show v1.0.0 UI.
 
 ---
 
@@ -75,7 +75,7 @@ Pocket Code is not on Google Play yet. [**Download the latest APK**](https://git
 
 Every push to `main` automatically bumps the version, builds `pocket-code-v<version>.apk`, commits the updated version files and README, and publishes a GitHub Release with the APK and generated release notes. Older builds and per-commit artifacts are available under the [Build & Release APK workflow](https://github.com/AlmarezIT/PocketIDE/actions/workflows/build-apk.yml).
 
-Current version: **1.14.5** (versionCode 23) · APK ~5.2 MB · Android 5.1–14+.
+Current version: **1.0.0** (versionCode 1) · APK ~5.2 MB · Android 5.1–14+.
 
 ## Permissions and privacy
 
@@ -152,9 +152,9 @@ Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) 
 ### Shortcuts (abbreviations)
 Type an abbreviation (`sout`, `psvm`, `fori`, `clg`, `ifmain`, `cw`, `iferr`, `div.card`...) and the full code shows as a faded suggestion. Tap it or press Tab to accept. Eclipse and IntelliJ names both work (`sysout` and `sout`). Open the full list for the current file type from the drawer ("Shortcuts…") or the ⚡ key above the keyboard, and tap any entry to insert it. All shortcuts live in `src/snip.mjs`.
 
-### New Mobile UI (v1.14+)
+### New Mobile UI (v1.0.0+)
 
-Pocket Code 1.14 introduces a completely redesigned mobile interface:
+Pocket Code 1.0.0 introduces a completely redesigned mobile interface:
 
 **Header** — Project badge, name with switcher arrow, "Saved · language" status, problems count, overflow menu (⋯).
 
