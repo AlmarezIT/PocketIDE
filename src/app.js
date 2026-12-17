@@ -2509,4 +2509,5 @@ closeF = function(path){
   }
   load();
   renderRecent();
+  updateBottomBarVisibility();
 })();
