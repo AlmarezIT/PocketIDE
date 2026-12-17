@@ -462,7 +462,7 @@ function tabs(){
   $('#sbind').textContent=ED.tab+' spaces';
 }
 function tabState(){
-  [...$('#tabs').children].forEach((d,i)=>{
+  document.querySelectorAll('#tabs .tab').forEach((d,i)=>{
     const on=V.dirty.has(S.open[i]),dot=d.querySelector('.dt');
     if(on&&!dot){const em=document.createElement('em');em.className='dt';em.setAttribute('aria-hidden','true');d.insertBefore(em,d.lastChild)}
     else if(!on&&dot)dot.remove();
