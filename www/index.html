@@ -263,6 +263,24 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   #cp.sc{width:min(620px,92vw);max-height:70vh;top:10vh;transform:translateX(-50%)}
   #np{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,92vw);height:min(640px,84vh);border:1px solid var(--ln);border-radius:8px;box-shadow:var(--shadow);overflow:hidden;padding:0}
 }
+/* ---- bottom bar (mobile only) ---- */
+.bottom-bar{display:none}
+.bottom-bar-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 8px;color:var(--dm);font-size:10px;flex:1;max-width:80px;cursor:pointer;min-height:44px}
+.bottom-bar-item svg{width:20px;height:20px}
+.bottom-bar-item span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bottom-bar-item.on{color:var(--ac)}
+.bottom-bar-item:active{background:var(--sel);border-radius:var(--radius-md)}
+.run-btn-float{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:11}
+.run-btn-float .go{padding:0 16px;height:44px;border-radius:var(--radius-md);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.run-btn-float .go .arrow{width:16px;height:16px;margin-left:4px}
+.run-dropdown{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:8px;background:var(--pn);border:1px solid var(--ln);border-radius:var(--radius-md);box-shadow:var(--shadow);padding:4px;min-width:160px;display:none;flex-direction:column}
+.run-dropdown.show{display:flex}
+.run-dropdown button{width:100%;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--radius-sm);background:transparent;color:var(--fg);font-size:13px;text-align:left;border:none;cursor:pointer}
+.run-dropdown button:active{background:var(--sel);border-radius:var(--radius-sm)}
+.run-dropdown button svg{width:18px;height:18px;color:var(--dm)}
+.run-btn-float .go .arrow{transition:transform .2s}
+.run-btn-float.open .go .arrow{transform:rotate(180deg)}
+
 @media (max-width:479px){
   #sbeol,#sbind{display:none}
 }
@@ -568,15 +586,6 @@ input.swrange:disabled{cursor:default}
 <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
 <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 12h8"/><path d="M8 16h5"/></symbol>
 </svg>
-<nav class="rail" id="rail" aria-label="Tool windows">
-  <button id="rproj" class="on" aria-label="Project" aria-expanded="true" title="Project"><svg aria-hidden="true"><use href="#i-folder"/></svg></button>
-  <button id="rsearch" aria-label="Find in files" title="Find in files"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
-  <button id="rrun" aria-label="Run file" title="Run file"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
-  <button id="rdsg" aria-label="Design UI" title="Design UI" hidden><svg aria-hidden="true"><use href="#i-layout"/></svg></button>
-  <span class="rsp"></span>
-  <button id="rset" aria-label="Editor settings" title="Editor settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
-  <button id="rtheme" aria-label="Switch theme" title="Switch theme"><svg aria-hidden="true"><use href="#i-theme"/></svg></button>
-</nav>
 <header class="top">
   <div class="hdr-left">
     <button id="hdr-menu" aria-label="Open project files" aria-expanded="false"><svg aria-hidden="true" focusable="false"><use href="#i-menu"/></svg></button>
@@ -707,51 +716,12 @@ input.swrange:disabled{cursor:default}
   <div id="cpl" role="listbox" aria-label="Commands"></div>
 </section>
 <div class="scrim" id="scrim"></div>
-<aside class="dr" id="dr" aria-label="Project files and actions">
-  <div class="dh"><b>Project</b><small id="wname">No folder open</small><div class="dha"><button id="pnew" aria-label="New file" title="New file"><svg aria-hidden="true"><use href="#i-plus"/></svg></button><button id="pmore" aria-label="All actions" title="All actions"><svg aria-hidden="true"><use href="#i-more"/></svg></button></div></div>
-  <div id="fl" role="tree" aria-label="Project files"></div>
-  <div class="da">
-    <div class="dag">
-      <button id="of"><svg class="mi" aria-hidden="true"><use href="#i-folder"/></svg>Open folder…</button>
-      <button id="clf" hidden><svg class="mi" aria-hidden="true"><use href="#i-close"/></svg>Close folder</button>
-      <button id="cpb"><svg class="mi" aria-hidden="true"><use href="#i-command"/></svg>Search Everywhere…</button>
-    </div>
-    <div class="dag" id="dcreate">
-      <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
-      <button id="npb" hidden><svg class="mi" aria-hidden="true"><use href="#i-box"/></svg>New project…</button>
-      <button id="nb"><svg class="mi" aria-hidden="true"><use href="#i-fileplus"/></svg>New file</button>
-      <button id="nfd" hidden><svg class="mi" aria-hidden="true"><use href="#i-folderplus"/></svg>New folder</button>
-    </div>
-    <div class="dag" id="dnav">
-      <button id="gfb"><svg class="mi" aria-hidden="true"><use href="#i-file"/></svg>Go to file…</button>
-      <button id="glb"><svg class="mi" aria-hidden="true"><use href="#i-hash"/></svg>Go to line…</button>
-      <button id="ffb"><svg class="mi" aria-hidden="true"><use href="#i-search"/></svg>Find in files…</button>
-    </div>
-    <div class="dag">
-      <button id="scb"><svg class="mi" aria-hidden="true"><use href="#i-keyboard"/></svg>Shortcuts…</button>
-      <button id="edb"><svg class="mi" aria-hidden="true"><use href="#i-gear"/></svg>Editor settings…</button>
-    </div>
-    <div class="dag" id="dtransfer">
-      <input type="file" id="if" multiple hidden>
-      <input type="file" id="iz" accept=".zip,application/zip" hidden>
-      <input type="file" id="isw" accept=".java" multiple hidden>
-      <button id="ib"><svg class="mi" aria-hidden="true"><use href="#i-import"/></svg>Import files…</button>
-      <button id="izb" hidden><svg class="mi" aria-hidden="true"><use href="#i-import"/></svg>Import zip…</button>
-      <button id="iswb"><svg class="mi" aria-hidden="true"><use href="#i-import"/></svg>Import Swing (.java)…</button>
-      <button id="ezb"><svg class="mi" aria-hidden="true"><use href="#i-export"/></svg>Export zip…</button>
-    </div>
-    <div class="dag">
-      <button id="sb"><svg class="mi" aria-hidden="true"><use href="#i-share"/></svg>Share current file</button>
-      <button id="tg"><svg class="mi" aria-hidden="true"><use href="#i-theme"/></svg>Switch theme</button>
-    </div>
-  </div>
-</aside>
 <div class="ss" id="ss" aria-hidden="true" hidden></div>
 <section class="sh" id="sh" role="dialog" aria-modal="true" aria-label="File actions" hidden><b id="st"></b><div id="si"></div></section>
 <div class="md" id="md" role="dialog" aria-modal="true" aria-label="Enter a name" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
 <div class="to" id="to" role="status" aria-live="polite" hidden></div>
 <!-- Bottom bar (mobile) -->
-<nav class="bottom-bar" id="bottomBar" aria-label="Bottom navigation" hidden>
+<nav class="bottom-bar" id="bottomBar" aria-label="Bottom navigation">
   <button class="bottom-bar-item" data-sheet="files" aria-label="Files">
     <svg aria-hidden="true"><use href="#i-folder"/></svg>
     <span>Files</span>
@@ -778,7 +748,7 @@ input.swrange:disabled{cursor:default}
   </button>
 </nav>
 <!-- Floating Run button with dropdown -->
-<div class="run-btn-float" id="runBtnFloat" hidden>
+<div class="run-btn-float" id="runBtnFloat">
   <button class="go" id="runBtnMain" aria-label="Run" aria-expanded="false" aria-haspopup="true">
     <svg aria-hidden="true"><use href="#i-play"/></svg>
     <span id="runBtnText">Run</span>
