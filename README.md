@@ -1,23 +1,85 @@
-# Pocket Code
+<p align="center">
+  <img src="docs/screenshots/icon.png" width="104" height="104" alt="Pocket Code app icon">
+</p>
 
-Mobile code editor with an IntelliJ IDEA look: Darcula dark theme, tool window rail, toolbar and breadcrumbs. Android app built with Capacitor and CodeMirror 6.
+<h1 align="center">Pocket Code</h1>
 
-## Get the APK (no Android Studio needed)
-1. Push this folder to a new GitHub repo.
-2. Actions tab > "Build APK" (also runs on every push).
-3. Download the `pocket-code-apk` artifact, unzip, install `app-debug.apk`.
+<p align="center"><b>A real code editor for Android — with an IntelliJ IDEA–style interface.</b></p>
 
-## Build in Android Studio
-1. `npm install`
-2. `npm run sync`
-3. `npx cap open android`, then Run.
+<p align="center">
+  <img alt="Android 5.1+" src="https://img.shields.io/badge/Android-5.1%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+  <img alt="Version 1.9.0" src="https://img.shields.io/badge/version-1.9.0-3574F0?style=flat-square">
+  <img alt="APK 4.1 MB" src="https://img.shields.io/badge/APK-4.1%20MB-6AAB73?style=flat-square">
+  <img alt="No account needed" src="https://img.shields.io/badge/account-not%20required-9DA0A8?style=flat-square">
+</p>
 
-## Where things live
-- `src/app.js`: editor and app logic (CodeMirror 6). After editing run `npm run sync`.
-- `www/index.html`: layout and theme.
-- The app starts with no files and no built-in samples. Open a folder to start; files are saved as real files in that folder. Use "Import files" to bring files in and "Share current file" to send one out.
+<p align="center"><i>Open a folder. Write code. Run it. Everything stays on your phone.</i></p>
 
-## Opening a folder
+<p align="center">
+  <img src="docs/screenshots/feature-graphic.png" alt="Pocket Code — code anywhere" width="100%">
+</p>
+
+---
+
+## Screenshots
+
+| Dark (default) | Light | Search Everywhere |
+|:--:|:--:|:--:|
+| <img src="docs/screenshots/01-editor-dark.png" width="220" alt="Editor with Darcula dark theme"> | <img src="docs/screenshots/02-editor-light.png" width="220" alt="Editor with IntelliJ Light theme"> | <img src="docs/screenshots/03-search-everywhere.png" width="220" alt="Search Everywhere command palette"> |
+| **Darcula, with breadcrumbs and symbol key bar** | **IntelliJ Light** | **Every action, one search** |
+
+| New project | Find in files | Tablet layout |
+|:--:|:--:|:--:|
+| <img src="docs/screenshots/04-new-project.png" width="220" alt="New project template picker"> | <img src="docs/screenshots/05-find-in-files.png" width="220" alt="Find in files results"> | <img src="docs/screenshots/06-tablet.png" width="220" alt="Tablet layout with tool window rail"> |
+| **18 languages, ready-made projects** | **Search and replace across the folder** | **Tool window rail from 720 px** |
+
+---
+
+## About this app
+
+Pocket Code turns your phone or tablet into a small IDE. Open any folder from device storage and you get a project tree, tabs, breadcrumbs, syntax highlighting, project-wide search and replace, and starter templates for 18 languages — with no account, no cloud and no import step. Your files stay exactly where they are.
+
+The interface follows IntelliJ IDEA's New UI: **Darcula** dark by default, **IntelliJ Light** when you want it, a full-width toolbar, flat accent tabs, breadcrumbs, and a segmented status bar. On tablets and landscape screens a tool window rail opens the project tree, search, run, settings and the theme switch. On phones the layout stays thumb-friendly, with a symbol key bar above the keyboard and full-screen dialogs.
+
+Pocket Code is made for editing real projects on Android. It does not bundle a compiler or download packages: it creates and edits the dependency and build files, and you build on your computer when you are ready.
+
+## Features
+
+- **Your folders, your files** — Open any folder through Android's Storage Access Framework. Files are edited in place with autosave and external-change detection. Create, rename, move and delete files or folders; import files and export whole projects as zip.
+- **18 languages** — HTML, CSS, JavaScript (and TypeScript/JSX), Python, PHP, Java, Kotlin, C, C++, C#, Rust, Go, SQL, Markdown, JSON, YAML, XML and plain text, each with syntax highlighting and a language-specific symbol key bar.
+- **IntelliJ IDEA interface** — Darcula and Light themes, toolbar, accent tabs, breadcrumbs, status bar, and a tool window rail on tablets. The theme and key-bar layout are remembered across launches.
+- **Project templates** — Create a project from the drawer: HTML website, Node.js, TypeScript, Python, PHP, Java with Maven (`pom.xml`, `src/main/java`, JUnit test), Kotlin with Gradle, C, C++, C#, Rust with Cargo, Go, SQL, Markdown, JSON, YAML, XML and plain text. Every project also gets a README with its build/run commands.
+- **Find your way fast** — Go to file, Go to line, Search Everywhere command palette, Find in file, and Find & Replace across the whole project with match case and Replace all.
+- **Run and preview** — Run JavaScript files in a built-in Run panel and preview HTML pages directly in the app.
+- **Coding helpers** — Code folding, bracket matching, auto-close brackets, inline suggestions for half-typed code, and IntelliJ/Eclipse-style abbreviations (`sout`, `psvm`, `fori`, `clg`, `ifmain`, …). The ⚡ key opens shortcuts for the active language.
+- **Phones and tablets** — Slide-out project drawer on phones; fixed tool window rail and side panel from 720 px; large-text mode, visible focus and screen-reader labels throughout.
+- **Hardware keyboards** — Ctrl+S, Ctrl+P, Ctrl+Shift+P, Ctrl+F, Ctrl+Shift+F/H, Ctrl+B, Ctrl+W, Ctrl+G, Ctrl+/, Alt+Up/Down to move a line, Shift+Alt+Down to duplicate it.
+- **No accounts, no telemetry** — No sign-up, no analytics, no ads. Files are never uploaded anywhere; anything leaving the app is only what you explicitly share or export.
+
+## Download
+
+Pocket Code is not on Google Play yet. The latest debug APK is built by GitHub Actions on every push.
+
+1. Open the [Build APK workflow runs](https://github.com/AlmarezIT/PocketIDE/actions/workflows/build-apk.yml).
+2. Pick the newest successful run and download the `pocket-code-apk` artifact.
+3. Unzip it and install `app-debug.apk` on an Android 5.1+ device (you may need to allow installs from unknown sources).
+
+Current version: **1.9.0** (versionCode 10) · APK ~4.1 MB · Android 5.1–14+.
+
+## Permissions and privacy
+
+- **Files:** Pocket Code asks Android for access to the folder you pick with the system folder picker. It can only read and edit inside folders you have chosen. Files are not copied into a private app sandbox.
+- **Internet:** declared for the embedded WebView and for HTML/JavaScript previews that load remote resources. The UI loads the Inter and JetBrains Mono fonts from Google Fonts when online (system fonts are used offline). Pocket Code itself collects and sends no data.
+- **No ads, analytics or crash-reporting SDKs.**
+- A Play Store listing kit (copy, asset list and release checklist) lives in [`docs/STORE_LISTING.md`](docs/STORE_LISTING.md).
+- Screenshots use a sample project (`weather-app`) to show the editor.
+
+---
+
+<details>
+<summary><b>User guide</b></summary>
+
+### Opening a folder
 On first launch there is no workspace: tap "Open folder…" in the middle of the screen (or in the Project drawer) and pick any folder in phone storage (Downloads, Documents, SD card) with the Android folder picker. Access is kept across launches, so the last folder and its tabs reopen.
 
 - Files are read and written in place, with autosave and a dot on tabs that have unsaved changes.
@@ -26,10 +88,10 @@ On first launch there is no workspace: tap "Open folder…" in the middle of the
 - Files changed outside the app are detected when you return to it and offered for reload.
 - "Close folder" leaves the workspace empty; open a folder again whenever you want.
 
-This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser. Upgrading from an older build removes the old private sandbox and its demo files once, so existing installs also start clean.
+This needs the native plugin in `android/app/src/main/java/com/pocketcode/app/FolderPlugin.java` (Storage Access Framework), so it works in the Android app but not in a plain browser.
 
-## Starting a project
-With a folder open, tap "+ New project…" in the drawer, enter a name and pick a template. Pocket Code creates the project folder, its starter files and the dependency/build files for that ecosystem, then opens the entry file. Templates cover every language the editor highlights:
+### Starting a project
+With a folder open, tap "+ New project…" in the drawer, enter a name and pick a template. Pocket Code creates the project folder, its starter files and the dependency/build files for that ecosystem, then opens the entry file:
 
 - **Web:** HTML website with linked CSS and JavaScript.
 - **Scripts:** Node.js, TypeScript, Python and PHP, with `package.json`, `tsconfig.json`, `requirements.txt` or `composer.json`.
@@ -37,9 +99,9 @@ With a folder open, tap "+ New project…" in the drawer, enter a name and pick 
 - **Compiled:** C, C++, C#, Rust and Go, with Makefiles, `Cargo.toml`, `go.mod` or a `.csproj`.
 - **Data:** SQL schema and queries, Markdown notes, JSON, YAML, XML and plain text.
 
-Every project also gets a README with its build/run commands. Dependencies are declared in the project files, but the phone editor does not download packages or run builds — install dependencies and build on a computer when you are ready.
+Dependencies are declared in the project files, but the phone editor does not download packages or run builds — install dependencies and build on a computer when you are ready.
 
-## Editor essentials
+### Editor essentials
 - Find & replace from the magnifier: match case, next/previous, replace one, replace all.
 - Code folding and line numbers, toggleable.
 - "Editor settings…" in the drawer: font size 12–24, tab size 2/4/8, word wrap, line numbers & folding, and **Large text** for bigger controls and labels. Saved across launches.
@@ -47,34 +109,50 @@ Every project also gets a README with its build/run commands. Dependencies are d
 - Key bar `//` toggles a line comment; Ctrl+/ also works with a hardware keyboard.
 - Ctrl+F opens find, Alt+Up/Down moves a line, Shift+Alt+Down duplicates it.
 
-## Hardware keyboards and commands
+### Hardware keyboards and commands
 - Ctrl+S saves now, Ctrl+P opens Go to file, Ctrl+Shift+P opens the command palette, Ctrl+B toggles the sidebar, Ctrl+W closes the tab. Ctrl+Shift+F and Ctrl+Shift+H open find and replace in files.
 - The command palette (also in the drawer) lists every action that applies right now — create files and projects, search, import/export, settings, theme — with keyboard hints. Type to filter, use ↑/↓ and Enter, Escape to close.
 - Escape also closes the topmost panel, sheet or prompt.
 
-## Interface
-The chrome follows IntelliJ IDEA's New UI:
-
-- **Themes:** Darcula is the default; the moon/sun button at the bottom of the rail (or "Switch theme" in the command palette) switches to IntelliJ Light. The choice is remembered.
-- **Toolbar:** folder name, Find in file, Run and the actions menu. Tabs use flat IntelliJ styling with an accent stripe on the active tab.
-- **Breadcrumbs:** the path of the current file under the tabs; tap a folder segment to reveal it in the project tree.
-- **Status bar:** workspace name, save state, cursor position, line endings, indentation, encoding and language.
-- **Tool window rail:** on tablets and landscape screens (720 px and wider) a left rail opens Project, Find in files, Run, Editor settings and the theme switch. The tool window header has New file and the full actions menu.
-
-## Layout, key bar and accessibility
+### Layout, key bar and accessibility
 - On tablets and landscape screens (720 px and wider) the project tool window sits beside the editor; the menu button hides or shows it. On phones it stays a slide-out drawer, and dialogs go full-screen instead of centred.
 - "Editor settings… > Key bar > Customize…" lets you choose which symbol keys appear for each language. Choices are saved per language and apply when a file of that type is active.
 - The interface has screen-reader labels for the tree, tabs, key bar, dialogs and status messages, stronger contrast in both themes, visible keyboard focus, and the Large text option.
 - Large files stay responsive: typing does not rebuild the whole document string on every keypress, and autosave waits longer for documents over 200 KB. Workspace searches cache the file index briefly, so repeated searches and Go to file do not re-walk the whole folder each time.
 
-## Finding your way around
+### Finding your way around
 - "Go to file…" (Ctrl+P) lists every file in the workspace, filtered by name or path, with nested paths shown.
 - "Find in files…" (Ctrl+Shift+F) searches text across all files. Results are grouped by file; tap one to open it at the matching line. Match case is available.
 - "Replace all" in the find-in-files panel replaces every match after a confirmation showing how many matches and files will change. Unsaved edits are included, and files are saved immediately.
 - Tooling folders (`.git`, `node_modules`, `.gradle`, `.idea`, virtualenvs, `__pycache__`) are skipped, and the walk stops at 4000 files. Files over 600 KB are not searched.
 
-## Inline suggestions
+### Inline suggestions
 Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) shows a faded suggestion. Tap it or press Tab (also the Tab key on the key bar) to accept. Rules live in `src/sug.mjs`, one list per language, easy to extend.
 
-## Shortcuts (abbreviations)
+### Shortcuts (abbreviations)
 Type an abbreviation (`sout`, `psvm`, `fori`, `clg`, `ifmain`, `cw`, `iferr`, `div.card`...) and the full code shows as a faded suggestion. Tap it or press Tab to accept. Eclipse and IntelliJ names both work (`sysout` and `sout`). Open the full list for the current file type from the drawer ("Shortcuts…") or the ⚡ key above the keyboard, and tap any entry to insert it. All shortcuts live in `src/snip.mjs`.
+
+</details>
+
+<details>
+<summary><b>Build from source and project internals</b></summary>
+
+### Get the APK (no Android Studio needed)
+1. Push this folder to a new GitHub repo.
+2. Actions tab > "Build APK" (also runs on every push).
+3. Download the `pocket-code-apk` artifact, unzip, install `app-debug.apk`.
+
+### Build in Android Studio
+1. `npm install`
+2. `npm run sync`
+3. `npx cap open android`, then Run.
+
+### Where things live
+- `src/app.js`: editor and app logic (CodeMirror 6). After editing run `npm run sync`.
+- `src/templates.js`: the 18 project templates and their READMEs.
+- `src/folder.js`: Capacitor bridge to the native Storage Access Framework plugin.
+- `www/index.html`: layout, themes and inline icon sprite.
+- `docs/`: store-style screenshots and listing copy (`docs/STORE_LISTING.md`).
+- The app starts with no files and no built-in samples. Open a folder to start; files are saved as real files in that folder. Use "Import files" to bring files in and "Share current file" to send one out.
+
+</details>
