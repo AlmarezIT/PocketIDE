@@ -1597,6 +1597,238 @@ $('#ffgo').onclick=runFindFiles;$('#ffra').onclick=replaceAllFiles;
 $('#ffq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
 $('#ffz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
 
+// ---- Live Preview Server (VS Code Live Server style) ----
+const LivePreview = (() => {
+  let watchTimer = null;
+  let fileHashes = new Map();
+  let currentFile = null;
+  let iframe = null;
+  let isLive = false;
+  let consoleLogs = [];
+  let pendingReload = false;
+
+  const hash = s => {
+    let h = 0; for (let i = 0; i < s.length; i++) { h = Math.imul(31, h) + s.charCodeAt(i) | 0; }
+    return h;
+  };
+
+  const computeHashes = async () => {
+    const newHashes = new Map();
+    for (const [path, content] of Object.entries(S.files)) {
+      if (kind(path) === 'html' || kind(path) === 'js' || kind(path) === 'css') {
+        newHashes.set(path, hash(content));
+      }
+    }
+    return newHashes;
+  };
+
+  const checkChanges = async () => {
+    if (!isLive || !currentFile) return;
+    const newHashes = await computeHashes();
+    for (const [path, h] of newHashes) {
+      const old = fileHashes.get(path);
+      if (old !== undefined && old !== h) {
+        // File changed
+        if (path === currentFile && kind(path) === 'html') {
+          // HTML changed -> full reload
+          reloadIframe();
+        } else if (kind(path) === 'css') {
+          // CSS changed -> hot swap
+          hotSwapCSS(path);
+        } else if (kind(path) === 'js' && isLinkedJS(path)) {
+          // Linked JS changed -> full reload
+          reloadIframe();
+        }
+      }
+    }
+    fileHashes = newHashes;
+  };
+
+  const isLinkedJS = (jsPath) => {
+    if (!currentFile || kind(currentFile) !== 'html') return false;
+    const html = S.files[currentFile] || '';
+    const jsName = jsPath.split('/').pop();
+    return html.includes(`src="${jsName}"`) || html.includes(`src="./${jsName}"`) || html.includes(`src="${jsPath}"`);
+  };
+
+  const hotSwapCSS = (cssPath) => {
+    if (!iframe || !iframe.contentDocument) return;
+    const cssContent = S.files[cssPath];
+    if (!cssContent) return;
+    const doc = iframe.contentDocument;
+    // Find existing style/link for this CSS
+    const existing = doc.querySelector(`style[data-live-css="${cssPath}"]`);
+    if (existing) {
+      existing.textContent = cssContent;
+    } else {
+      // Find link tag and replace with style
+      const links = doc.querySelectorAll('link[rel="stylesheet"]');
+      for (const link of links) {
+        const href = link.getAttribute('href');
+        if (href && (href === cssPath || href.endsWith('/' + cssPath))) {
+          const style = doc.createElement('style');
+          style.setAttribute('data-live-css', cssPath);
+          style.textContent = cssContent;
+          link.replaceWith(style);
+          break;
+        }
+      }
+    }
+  };
+
+  const reloadIframe = () => {
+    if (!iframe || !currentFile) return;
+    pendingReload = true;
+    const html = buildHTML(currentFile);
+    iframe.srcdoc = html;
+  };
+
+  const buildHTML = (htmlPath) => {
+    const code = S.files[htmlPath] || '';
+    return code
+      .replace(/<link[^>]*href="([^"]+)"[^>]*>/g, (m, p) => {
+        const s = refFile(p, htmlPath);
+        return s !== null ? `<style data-live-css="${p}">${s}</style>` : m;
+      })
+      .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (m, p) => {
+        const s = refFile(p, htmlPath);
+        return s !== null ? `<script>${s}<\/script>` : m;
+      });
+  };
+
+  const injectConsole = (doc) => {
+    const originalLog = console.log;
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    const logFn = (level, ...args) => {
+      const msg = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+      consoleLogs.push({ level, msg, time: Date.now() });
+      updateConsoleUI();
+    };
+    const consoleOverride = {
+      log: (...args) => { originalLog.apply(console, args); logFn('log', ...args); },
+      error: (...args) => { originalError.apply(console, args); logFn('error', ...args); },
+      warn: (...args) => { originalWarn.apply(console, args); logFn('warn', ...args); },
+      info: (...args) => { originalLog.apply(console, args); logFn('info', ...args); },
+      clear: () => { consoleLogs = []; updateConsoleUI(); }
+    };
+    // Inject into iframe
+    const script = doc.createElement('script');
+    script.textContent = `
+      (function() {
+        const original = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+        console.log = function(...args) { original.log.apply(console, args); window.parent.postMessage({type:'live-console', level:'log', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
+        console.error = function(...args) { original.error.apply(console, args); window.parent.postMessage({type:'live-console', level:'error', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
+        console.warn = function(...args) { original.warn.apply(console, args); window.parent.postMessage({type:'live-console', level:'warn', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
+        console.info = function(...args) { original.info.apply(console, args); window.parent.postMessage({type:'live-console', level:'info', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
+      })();
+    `;
+    doc.head.appendChild(script);
+  };
+
+  const updateConsoleUI = () => {
+    const el = $('#live-console');
+    if (!el) return;
+    el.innerHTML = consoleLogs.map(l => `<div class="live-log live-${l.level}">[${l.level}] ${l.msg}</div>`).join('');
+    el.scrollTop = el.scrollHeight;
+  };
+
+  const start = async (filePath) => {
+    if (kind(filePath) !== 'html') return false;
+    currentFile = filePath;
+    isLive = true;
+    fileHashes = await computeHashes();
+
+    // Show live preview panel
+    $('#rn').hidden = false;
+    $('#rt').textContent = 'Live: ' + base(filePath);
+    rf.hidden = true; ro.hidden = true;
+
+    // Create live preview UI if not exists
+    if (!$('#live-preview')) {
+      createLivePreviewUI();
+    }
+    $('#live-preview').hidden = false;
+    $('#live-console').innerHTML = '';
+
+    // Build initial HTML
+    iframe = document.createElement('iframe');
+    iframe.id = 'live-iframe';
+    iframe.style.cssText = 'width:100%;height:100%;border:0;background:white;';
+    iframe.sandbox = 'allow-scripts allow-same-origin allow-forms';
+    $('#live-preview').innerHTML = '';
+    $('#live-preview').appendChild(iframe);
+
+    // Load HTML
+    const html = buildHTML(currentFile);
+    iframe.srcdoc = html;
+
+    // Inject console capture
+    iframe.onload = () => {
+      injectConsole(iframe.contentDocument);
+    };
+
+    // Start watching
+    watchTimer = setInterval(checkChanges, 800);
+    return true;
+  };
+
+  const stop = () => {
+    if (watchTimer) clearInterval(watchTimer);
+    watchTimer = null;
+    isLive = false;
+    currentFile = null;
+    fileHashes.clear();
+    consoleLogs = [];
+    if ($('#live-preview')) $('#live-preview').hidden = true;
+  };
+
+  const toggle = (filePath) => {
+    if (isLive && currentFile === filePath) {
+      stop();
+      run(); // Fall back to regular run
+    } else {
+      stop();
+      start(filePath);
+    }
+  };
+
+  const createLivePreviewUI = () => {
+    const panel = document.createElement('div');
+    panel.id = 'live-preview';
+    panel.style.cssText = 'display:flex;flex-direction:column;height:100%;background:white;';
+    panel.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--ln);background:var(--pn);">
+        <span style="font-size:12px;color:var(--dm);">Live Preview</span>
+        <span id="live-status" style="font-size:10px;padding:2px 6px;border-radius:3px;background:var(--ac);color:white;">LIVE</span>
+        <button id="live-stop" style="margin-left:auto;padding:4px 8px;border-radius:3px;border:1px solid var(--ln);background:var(--bg);font-size:11px;">Stop</button>
+        <button id="live-console-toggle" style="padding:4px 8px;border-radius:3px;border:1px solid var(--ln);background:var(--bg);font-size:11px;">Console</button>
+      </div>
+      <div id="live-preview-area" style="flex:1;position:relative;"></div>
+      <div id="live-console" style="height:120px;overflow:auto;background:#1e1f22;color:#dfe1e5;font:11px/1.4 var(--mono);padding:8px;display:none;border-top:1px solid var(--ln);"></div>
+    `;
+    const rn = $('#rn');
+    rn.style.display = 'flex';
+    rn.style.flexDirection = 'column';
+    rn.insertBefore(panel, rn.firstChild);
+
+    $('#live-stop').onclick = () => { stop(); run(); };
+    $('#live-console-toggle').onclick = () => {
+      const c = $('#live-console');
+      c.style.display = c.style.display === 'none' ? 'block' : 'none';
+    };
+
+    // Listen for console messages from iframe
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'live-console') {
+        consoleLogs.push({ level: e.data.level, msg: e.data.msg, time: Date.now() });
+        updateConsoleUI();
+      }
+    });
+  };
+
+  return { start, stop, toggle, isLive: () => isLive };
+})();
 // ---- run ----
 const textAt=p=>p===S.active?docText(p):(cache[p]?cache[p].doc.toString():(S.files[p]!==undefined?S.files[p]:null));
 const refFile=(ref,basePath)=>{
@@ -1637,6 +1869,9 @@ function run(){
     try{new Function('console',code)({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
     ro.textContent=(out.join('\n')||'(no output)')+'\n\nProcess finished';
   }else if(k==='html'){
+    // Try live preview first; fall back to regular run if user stops it
+    if(!LivePreview.isLive() || LivePreview.toggle(n)) return;
+    // If live preview was stopped, fall through to regular run
     const h=code
       .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
       .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
