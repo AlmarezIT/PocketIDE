@@ -5,7 +5,6 @@ buildscript {
     repositories {
         maven { url 'https://maven-central.storage-download.googleapis.com/m2/' }
         google()
-        mavenCentral()
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.2.1'
@@ -22,7 +21,6 @@ allprojects {
     repositories {
         maven { url 'https://maven-central.storage-download.googleapis.com/m2/' }
         google()
-        mavenCentral()
     }
 }
 
