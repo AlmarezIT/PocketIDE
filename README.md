@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Android 5.1+" src="https://img.shields.io/badge/Android-5.1%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
-  <img alt="Version 1.9.0" src="https://img.shields.io/badge/version-1.9.0-3574F0?style=flat-square">
+  <img alt="Version 1.10.0" src="https://img.shields.io/badge/version-1.10.0-3574F0?style=flat-square">
   <img alt="APK 4.1 MB" src="https://img.shields.io/badge/APK-4.1%20MB-6AAB73?style=flat-square">
   <img alt="No account needed" src="https://img.shields.io/badge/account-not%20required-9DA0A8?style=flat-square">
 </p>
@@ -48,9 +48,10 @@ Pocket Code is made for editing real projects on Android. It does not bundle a c
 - **Your folders, your files** — Open any folder through Android's Storage Access Framework. Files are edited in place with autosave and external-change detection. Create, rename, move and delete files or folders; import files and export whole projects as zip.
 - **18 languages** — HTML, CSS, JavaScript (and TypeScript/JSX), Python, PHP, Java, Kotlin, C, C++, C#, Rust, Go, SQL, Markdown, JSON, YAML, XML and plain text, each with syntax highlighting and a language-specific symbol key bar.
 - **IntelliJ IDEA interface** — Darcula and Light themes, toolbar, accent tabs, breadcrumbs, status bar, and a tool window rail on tablets. The theme and key-bar layout are remembered across launches.
-- **Project templates** — Create a project from the drawer: HTML website, Node.js, TypeScript, Python, PHP, Java with Maven (`pom.xml`, `src/main/java`, JUnit test), Kotlin with Gradle, C, C++, C#, Rust with Cargo, Go, SQL, Markdown, JSON, YAML, XML and plain text. Every project also gets a README with its build/run commands.
+- **Project templates** — Create a project from the drawer: HTML website, Node.js, TypeScript, Python, PHP, Java with Maven (`pom.xml`, `src/main/java`, JUnit test), Java Swing GUI with form designer, Kotlin with Gradle, C, C++, C#, Rust with Cargo, Go, SQL, Markdown, JSON, YAML, XML and plain text. Every project also gets a README with its build/run commands.
+- **Swing GUI designer** — WindowBuilder-style drag-and-drop designer for Java Swing. Add labels, buttons, text fields, lists, sliders, panels and more, drag or resize with alignment guides, edit properties, wire declarative button/field/list/slider actions, then try the form in an interactive in-app Preview. The form model (`<Name>.form.json`) is the source of truth and generates a standard, dependency-free `<Name>.java` with a `main` method.
 - **Find your way fast** — Go to file, Go to line, Search Everywhere command palette, Find in file, and Find & Replace across the whole project with match case and Replace all.
-- **Run and preview** — Run JavaScript files in a built-in Run panel and preview HTML pages directly in the app.
+- **Run and preview** — Run JavaScript files in a built-in Run panel, preview HTML pages directly in the app, and play Swing forms in the interactive form Preview.
 - **Coding helpers** — Code folding, bracket matching, auto-close brackets, inline suggestions for half-typed code, and IntelliJ/Eclipse-style abbreviations (`sout`, `psvm`, `fori`, `clg`, `ifmain`, …). The ⚡ key opens shortcuts for the active language.
 - **Phones and tablets** — Slide-out project drawer on phones; fixed tool window rail and side panel from 720 px; large-text mode, visible focus and screen-reader labels throughout.
 - **Hardware keyboards** — Ctrl+S, Ctrl+P, Ctrl+Shift+P, Ctrl+F, Ctrl+Shift+F/H, Ctrl+B, Ctrl+W, Ctrl+G, Ctrl+/, Alt+Up/Down to move a line, Shift+Alt+Down to duplicate it.
@@ -64,7 +65,7 @@ Pocket Code is not on Google Play yet. The latest debug APK is built by GitHub A
 2. Pick the newest successful run and download the `pocket-code-apk` artifact.
 3. Unzip it and install `app-debug.apk` on an Android 5.1+ device (you may need to allow installs from unknown sources).
 
-Current version: **1.9.0** (versionCode 10) · APK ~4.1 MB · Android 5.1–14+.
+Current version: **1.10.0** (versionCode 11) · APK ~4.1 MB · Android 5.1–14+.
 
 ## Permissions and privacy
 
@@ -95,11 +96,20 @@ With a folder open, tap "+ New project…" in the drawer, enter a name and pick 
 
 - **Web:** HTML website with linked CSS and JavaScript.
 - **Scripts:** Node.js, TypeScript, Python and PHP, with `package.json`, `tsconfig.json`, `requirements.txt` or `composer.json`.
-- **JVM:** Java with Maven (`pom.xml`, `src/main/java`, JUnit test) and Kotlin with Gradle.
+- **JVM:** Java with Maven (`pom.xml`, `src/main/java`, JUnit test), Java Swing GUI (`Main.form.json` + `Main.java`) and Kotlin with Gradle.
 - **Compiled:** C, C++, C#, Rust and Go, with Makefiles, `Cargo.toml`, `go.mod` or a `.csproj`.
 - **Data:** SQL schema and queries, Markdown notes, JSON, YAML, XML and plain text.
 
 Dependencies are declared in the project files, but the phone editor does not download packages or run builds — install dependencies and build on a computer when you are ready.
+
+### Swing GUI designer
+Open a `.form.json` form file, tap **Design UI** on a `.java` file, or create a **Java Swing GUI** project to build a window visually:
+
+- **Design tab:** tap a component in the palette to add it, or drag its grip onto the form. Drag components on the canvas to move them; use the eight handles to resize, with alignment guides snapping to edges, centers and the form bounds. The Properties panel edits the variable name, text, position and size, font, colors, enabled/visible state, tooltip, and type-specific options (items, range, selected, editable, line wrap). Delete, Duplicate, Forward and Back are one tap away; a hardware keyboard can also use arrows, Delete, Ctrl+D and Escape.
+- **Actions:** buttons, check boxes, radio buttons, text fields (Enter), combo boxes, lists and sliders can run declarative actions in order: show a message dialog, set another component's text, append a line to a text area, show/hide, enable/disable, or exit the window. Actions map directly to Swing listeners in the generated Java.
+- **Preview tab:** play the form interactively with real input, toggles, selection, slider movement, message dialogs and exit/restart. Preview and generated code are driven by the same form model.
+- **Generated code:** `<Name>.form.json` is the source of truth and `<Name>.java` is regenerated with every edit. The Java is plain Swing with no external dependencies and runs on a computer with `javac <Name>.java` then `java <Name>`. Form width/height describe the content area; the generated `JFrame` adds space for the title bar and borders.
+- **Limits:** the in-app preview covers the declarative actions above, not hand-written Java code. Pocket Code does not run Java on the phone; edit custom logic in the `.java` file and run it on a PC. If the form JSON is invalid, use **Edit as text** to repair it.
 
 ### Editor essentials
 - Find & replace from the magnifier: match case, next/previous, replace one, replace all.
@@ -149,7 +159,8 @@ Type an abbreviation (`sout`, `psvm`, `fori`, `clg`, `ifmain`, `cw`, `iferr`, `d
 
 ### Where things live
 - `src/app.js`: editor and app logic (CodeMirror 6). After editing run `npm run sync`.
-- `src/templates.js`: the 18 project templates and their READMEs.
+- `src/templates.js`: the project templates and their READMEs.
+- `src/swing.js`, `src/swing-render.js`, `src/designer.js`: Swing form model, Java code generator, component renderer and the designer/preview UI.
 - `src/folder.js`: Capacitor bridge to the native Storage Access Framework plugin.
 - `www/index.html`: layout, themes and inline icon sprite.
 - `docs/`: store-style screenshots and listing copy (`docs/STORE_LISTING.md`).

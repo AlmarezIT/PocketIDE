@@ -28,15 +28,17 @@ import {Share} from '@capacitor/share';
 import {Capacitor} from '@capacitor/core';
 import {Folder} from './folder.js';
 import {TEMPLATES,templateFiles,suggestName} from './templates.js';
+import {isFormFile,newForm,serializeForm,generateJava,javaPathFor,classNameFromFormPath} from './swing.js';
+import {createDesigner} from './designer.js';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
 const EXT={js:'js',mjs:'js',jsx:'js',ts:'js',tsx:'js',py:'py',html:'html',htm:'html',css:'css',json:'json',md:'md',java:'java',kt:'kt',kts:'kt',c:'cpp',h:'cpp',cpp:'cpp',cc:'cpp',hpp:'cpp',cs:'cs',rs:'rs',go:'go',php:'php',sql:'sql',yml:'yaml',yaml:'yaml',xml:'xml',svg:'xml'};
-const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Markdown',java:'Java',kt:'Kotlin',cpp:'C/C++',cs:'C#',rs:'Rust',go:'Go',php:'PHP',sql:'SQL',yaml:'YAML',xml:'XML',txt:'Plain text'};
-const kind=n=>EXT[(n||'').split('.').pop().toLowerCase()]||'txt';
-const LANG={js:()=>javascript({jsx:true,typescript:true}),py:()=>python(),html:()=>html(),css:()=>css(),json:()=>json(),md:()=>markdown(),java:()=>java(),kt:()=>StreamLanguage.define(kotlin),cpp:()=>cpp(),cs:()=>StreamLanguage.define(csharp),rs:()=>rust(),go:()=>go(),php:()=>php(),sql:()=>sql(),yaml:()=>yaml(),xml:()=>xml()};
-const IC={js:['#F0B400','JS','#1E1F22'],ts:['#3178C6','TS','#fff'],py:['#3E7BFA','PY','#fff'],html:['#E8590C','H','#fff'],css:['#A64CDB','C','#fff'],json:['#7B7F87','{}','#fff'],md:['#5F6368','M','#fff'],java:['#E76F00','J','#fff'],kt:['#7F52FF','K','#fff'],c:['#5C8DBC','C','#fff'],h:['#5C8DBC','H','#fff'],cpp:['#5C8DBC','C+','#fff'],cs:['#68217A','C#','#fff'],rs:['#B7410E','RS','#fff'],go:['#00ADD8','GO','#fff'],php:['#777BB4','PHP','#fff'],sql:['#C0392B','SQL','#fff'],yml:['#CB171E','Y','#fff'],yaml:['#CB171E','Y','#fff'],xml:['#E8590C','<>','#fff']};
-const icon=n=>{const e=IC[n.split('.').pop().toLowerCase()]||['#7B7F87','·','#fff'];return '<i class="fi" aria-hidden="true" data-t="'+e[1]+'" style="background:'+e[0]+';color:'+e[2]+'"></i>'};
+const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Markdown',java:'Java',kt:'Kotlin',cpp:'C/C++',cs:'C#',rs:'Rust',go:'Go',php:'PHP',sql:'SQL',yaml:'YAML',xml:'XML',form:'Swing Form',txt:'Plain text'};
+const kind=n=>isFormFile(n)?'form':(EXT[(n||'').split('.').pop().toLowerCase()]||'txt');
+const LANG={js:()=>javascript({jsx:true,typescript:true}),py:()=>python(),html:()=>html(),css:()=>css(),json:()=>json(),md:()=>markdown(),java:()=>java(),kt:()=>StreamLanguage.define(kotlin),cpp:()=>cpp(),cs:()=>StreamLanguage.define(csharp),rs:()=>rust(),go:()=>go(),php:()=>php(),sql:()=>sql(),yaml:()=>yaml(),xml:()=>xml(),form:()=>json()};
+const IC={js:['#F0B400','JS','#1E1F22'],ts:['#3178C6','TS','#fff'],py:['#3E7BFA','PY','#fff'],html:['#E8590C','H','#fff'],css:['#A64CDB','C','#fff'],json:['#7B7F87','{}','#fff'],md:['#5F6368','M','#fff'],java:['#E76F00','J','#fff'],kt:['#7F52FF','K','#fff'],c:['#5C8DBC','C','#fff'],h:['#5C8DBC','H','#fff'],cpp:['#5C8DBC','C+','#fff'],cs:['#68217A','C#','#fff'],rs:['#B7410E','RS','#fff'],go:['#00ADD8','GO','#fff'],php:['#777BB4','PHP','#fff'],sql:['#C0392B','SQL','#fff'],yml:['#CB171E','Y','#fff'],yaml:['#CB171E','Y','#fff'],xml:['#E8590C','<>','#fff'],form:['#3574F0','UI','#fff']};
+const icon=n=>{const k=isFormFile(n)?'form':n.split('.').pop().toLowerCase();const e=IC[k]||['#7B7F87','·','#fff'];return '<i class="fi" aria-hidden="true" data-t="'+e[1]+'" style="background:'+e[0]+';color:'+e[2]+'"></i>'};
 
 const hs=HighlightStyle.define([
  {tag:[t.keyword,t.operatorKeyword,t.controlKeyword,t.modifier,t.definitionKeyword],color:'var(--kw)'},
@@ -73,6 +75,8 @@ const theme=EditorView.theme({
 const S={files:{},open:[],active:null};
 const V={mode:'none',root:null,nodes:{},dirty:new Set(),stats:{}};
 let cache={},cur=null,dl=null,tmr,bnRun=null;
+const rawForms=new Set();
+let designer=null;
 const npath=(p,n)=>p?p+'/'+n:n;
 const base=p=>p?p.slice(p.lastIndexOf('/')+1):'';
 const dirOf=p=>p&&p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
@@ -147,8 +151,10 @@ function resetWorkspace(){
   clearTimeout(tmr);invalidateIndex();
   V.mode='none';V.root=null;V.nodes={};
   S.files={};S.open=[];S.active=null;cache={};cur=null;V.dirty.clear();V.stats={};
+  rawForms.clear();if(designer)designer.reset();
   $('#bn').hidden=true;bnRun=null;
   $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;$('#np').hidden=true;
+  $('#designer').hidden=true;$('#ed').hidden=false;
 }
 
 async function mount(root){
@@ -261,6 +267,7 @@ const view=new EditorView({parent:$('#ed'),state:empty()});
 // feature (run, share, search) asks for it.
 const docText=n=>{
   if(n==null)return '';
+  if(isFormFile(n)&&!rawForms.has(n))return S.files[n]!==undefined?S.files[n]:'';
   if(n===S.active)return view.state.doc.toString();
   const st=cache[n];
   return st?st.doc.toString():(S.files[n]!==undefined?S.files[n]:'');
@@ -271,6 +278,16 @@ const sv=()=>{
   tmr=setTimeout(()=>wr(n),big?1200:400);
 };
 async function wr(n){
+  if(isFormFile(n)&&!rawForms.has(n)){
+    if(designer&&designer.activePath()===n)return await designer.flush();
+    try{
+      const data=S.files[n]!==undefined?S.files[n]:await F.read(n);
+      S.files[n]=data;
+      await F.write(n,data);
+      if(V.dirty.delete(n))tabState();
+      return true;
+    }catch(e){toast('Save failed: '+base(n));return false}
+  }
   try{
     const data=docText(n);
     S.files[n]=data;
@@ -295,20 +312,37 @@ async function saveNow(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.active)wr(S.active)});
 
-function status(s){s=s||view.state;const h=s.selection.main.head,l=s.doc.lineAt(h);$('#pos').textContent=l.number+':'+(h-l.from+1)}
+function status(s){
+  if(designer&&designer.isActive()){$('#pos').textContent=designer.mode()==='preview'?'Preview':'Design';return}
+  s=s||view.state;const h=s.selection.main.head,l=s.doc.lineAt(h);$('#pos').textContent=l.number+':'+(h-l.from+1);
+}
 function load(){
   if(cur!=null&&S.files[cur]!==undefined){
-    clearTimeout(tmr);
-    cache[cur]=view.state;S.files[cur]=view.state.doc.toString();
-    if(V.dirty.has(cur))wr(cur);
+    if(isFormFile(cur)&&!rawForms.has(cur)){
+      if(V.dirty.has(cur)&&designer&&designer.activePath()===cur)designer.flush();
+    }else{
+      clearTimeout(tmr);
+      cache[cur]=view.state;S.files[cur]=view.state.doc.toString();
+      if(V.dirty.has(cur))wr(cur);
+    }
   }
   cur=S.active;
-  if(cur!=null&&S.files[cur]!==undefined){
-    if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
-    view.setState(cache[cur]);
-    view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
-  }else view.setState(empty());
-  tabs();tree();status();renderKeys();savePref();
+  const formMode=cur!=null&&isFormFile(cur)&&!rawForms.has(cur);
+  if(formMode){
+    $('#ed').hidden=true;
+    $('#designer').hidden=false;
+    if(designer)designer.show(cur,S.files[cur]||'');
+    else view.setState(empty());
+  }else{
+    $('#designer').hidden=true;
+    $('#ed').hidden=false;
+    if(cur!=null&&S.files[cur]!==undefined){
+      if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
+      view.setState(cache[cur]);
+      view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
+    }else view.setState(empty());
+  }
+  tabs();tree();status();renderKeys();savePref();syncDesignerStatus();
 }
 function ins(s,back){
   if(!S.active)return;view.focus();const r=view.state.selection.main;
@@ -405,8 +439,12 @@ function syncModeUI(){
   for(const id of ['#clf','#npb','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
   for(const id of ['#dcreate','#dnav','#dtransfer']){const g=$(id);if(g)g.hidden=!on}
   $('#sb').hidden=!hasFile;
-  $('#findb').hidden=!hasFile;
+  $('#findb').hidden=!hasFile||!!(designer&&designer.isActive());
   $('#runb').hidden=!hasFile;
+  const showDsg=hasFile&&(kind(S.active)==='java'||kind(S.active)==='form');
+  $('#dsg').hidden=!showDsg;
+  $('#rdsg').hidden=!showDsg;
+  $('#dsg').classList.toggle('on',!!(designer&&designer.isActive()));
   if(!on)$('#nf').hidden=true;
   renderNav();
 }
@@ -462,6 +500,7 @@ async function openF(path){
 }
 function closeF(n){
   if(n!==S.active&&V.dirty.has(n))wr(n);
+  if(n===S.active&&isFormFile(n)&&!rawForms.has(n)&&designer&&designer.activePath()===n)designer.flush();
   const i=S.open.indexOf(n);S.open.splice(i,1);
   if(S.active===n)S.active=S.open[Math.min(i,S.open.length-1)]||null;
   load();
@@ -494,6 +533,8 @@ $('#pnew').onclick=()=>$('#nb').click();
 $('#rproj').onclick=toggleSidebar;
 $('#rsearch').onclick=()=>openFindFiles(false);
 $('#rrun').onclick=()=>$('#runb').click();
+$('#rdsg').onclick=()=>designerAction();
+$('#dsg').onclick=()=>designerAction();
 $('#rset').onclick=openSettings;
 $('#rtheme').onclick=()=>$('#tg').click();
 matchMedia('(min-width:720px)').addEventListener('change',()=>{document.body.classList.remove('o');syncMenu();tree()});
@@ -975,7 +1016,7 @@ const kbAria=l=>l==='⚡'?'Shortcuts':l==='↶'?'Undo':l==='↷'?'Redo':l==='//'
 function renderKeys(){
   const box=$('#keys');box.innerHTML='';
   const list=kbGet(kind(S.active));
-  box.hidden=!S.active||!list.length;
+  box.hidden=!S.active||!list.length||!!(designer&&designer.isActive());
   for(const l of list){
     const def=K.find(k=>k[0]===l);if(!def)continue;
     const [,s,b]=def;
@@ -1043,6 +1084,14 @@ function paletteCommands(){
       {label:'Run file',run:()=>$('#runb').click()},
       {label:'Share current file…',run:()=>$('#sb').click()}
     );
+    if(kind(S.active)==='java')list.push({label:'Design UI',keywords:'swing form windowbuilder designer gui',run:designerAction});
+    if(kind(S.active)==='form'&&!rawForms.has(S.active)){
+      list.push(
+        {label:'Preview form',keywords:'run swing play',run:()=>designer&&designer.preview()},
+        {label:'Design form',keywords:'swing edit layout',run:()=>designer&&designer.setMode('design')},
+        {label:'Open generated Java',keywords:'code source swing',run:()=>$('#djava').click()}
+      );
+    }
   }
   if(!folder){
     list.push({label:'Open folder…',run:pickFolder});
@@ -1437,7 +1486,28 @@ const refFile=(ref,basePath)=>{
 };
 function run(){
   const n=S.active;if(!n)return;
-  const k=kind(n),ro=$('#ro'),rf=$('#rf'),code=docText(n);S.files[n]=code;
+  const k=kind(n),ro=$('#ro'),rf=$('#rf');
+  if(k==='form'&&!rawForms.has(n)&&designer){
+    $('#rt').textContent=base(n);
+    if(designer.activePath()!==n)designer.show(n,S.files[n]||'',{mode:'preview'});
+    if(!designer.model()){
+      $('#rn').hidden=false;rf.hidden=true;ro.hidden=false;
+      ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
+      return;
+    }
+    $('#rn').hidden=true;
+    designer.preview();
+    return;
+  }
+  if(k==='java'){
+    const fp=npath(dirOf(n),base(n).replace(/\.java$/i,'')+'.form.json');
+    if(V.nodes[fp]&&!rawForms.has(fp)){
+      $('#rn').hidden=true;
+      openF(fp).then(()=>{if(designer&&designer.activePath()===fp)designer.preview()});
+      return;
+    }
+  }
+  const code=docText(n);S.files[n]=code;
   $('#rn').hidden=false;$('#rt').textContent=base(n);rf.hidden=true;ro.hidden=false;
   if(k==='js'){
     const out=[],f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
@@ -1448,7 +1518,9 @@ function run(){
       .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
       .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
     ro.hidden=true;rf.hidden=false;rf.srcdoc=h;
-  }else ro.textContent='Run works with .js and .html files.';
+  }else if(k==='form')ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
+  else if(k==='java')ro.textContent='This Java file has no Swing form yet. Tap Design UI in the toolbar to build one, or compile and run it with javac or Maven on a PC.';
+  else ro.textContent='Run works with .js, .html and Swing forms.';
 }
 $('#runb').onclick=run;$('#rx').onclick=()=>{$('#rn').hidden=true};
 
@@ -1469,6 +1541,9 @@ document.addEventListener('keydown',e=>{
     if(document.body.classList.contains('o')){drawer(0);e.preventDefault()}
     return;
   }
+  if(designer&&designer.isActive()&&['#md','#ss','#cp','#kb','#es','#sc','#qk','#ff','#np','#fd'].every(s=>$(s).hidden)){
+    if(designer.key(e)){e.preventDefault();return}
+  }
   if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
   const k=e.key.toLowerCase();
   let fn=null;
@@ -1477,7 +1552,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='p')fn=quickOpen;
   else if(k==='f'&&e.shiftKey)fn=()=>openFindFiles(false);
   else if(k==='h'&&e.shiftKey)fn=()=>openFindFiles(true);
-  else if(k==='f')fn=findOpen;
+  else if(k==='f')fn=()=>{if(!(designer&&designer.isActive()))findOpen()};
   else if(k==='g')fn=goLine;
   else if(k==='b')fn=toggleSidebar;
   else if(k==='w'&&!e.shiftKey)fn=()=>{if(S.active!=null)closeF(S.active)};
@@ -1486,6 +1561,130 @@ document.addEventListener('keydown',e=>{
 
 const vv=window.visualViewport;
 if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollTo(0,0)};vv.addEventListener('resize',f);vv.addEventListener('scroll',()=>scrollTo(0,0));f()}
+
+// ---- Swing designer wiring ----
+function syncDesignerStatus(){
+  const act=!!(designer&&designer.isActive());
+  const d=$('#dsg'),r=$('#rdsg');
+  if(d)d.classList.toggle('on',act);
+  if(r){r.hidden=d?d.hidden:true}
+  const k=$('#keys');
+  if(k&&act)k.hidden=true;
+  const fb=$('#findb');
+  if(fb)fb.hidden=S.active==null||act;
+  status();
+  saveState();
+}
+
+async function saveSwingModel(model,formPath){
+  const path=formPath||(designer&&designer.activePath());
+  if(!path||!isFormFile(path)||!V.nodes[path])return false;
+  const jsonText=serializeForm(model);
+  const code=generateJava(model);
+  const jp=javaPathFor(path,model);
+  let created=false;
+  try{
+    S.files[path]=jsonText;
+    await F.write(path,jsonText);
+    let node=V.nodes[jp];
+    if(!node){
+      const parent=V.nodes[path].parent||'';
+      const pname=V.nodes[parent];if(!pname)throw new Error('No parent folder');
+      const fname=base(jp);
+      const existing=V.nodes[npath(parent,fname)];
+      if(existing&&!existing.dir)node=existing;
+      else{
+        const r=await Folder.create({parentId:pname.id,name:fname,dir:false});
+        node=addNode(parent,r);
+        created=true;
+      }
+      if(node.path!==jp&&node.name!==fname)throw new Error('Could not create Java file');
+    }
+    S.files[jp]=code;
+    delete cache[jp];
+    await F.write(jp,code);
+    V.dirty.delete(jp);
+    if(S.files[path]===jsonText)V.dirty.delete(path);
+    if(created){invalidateIndex();try{await refresh(V.nodes[path].parent||'')}catch(e){};tree()}
+    else if(S.active===path)tabState();
+    if(S.active===path)saveState();
+    return true;
+  }catch(e){
+    toast('Save failed: '+base(path));
+    return false;
+  }
+}
+
+function designerAction(){
+  const n=S.active;if(!n)return;
+  if(isFormFile(n)){
+    if(rawForms.has(n)){
+      const text=docText(n);
+      rawForms.delete(n);S.files[n]=text;delete cache[n];cur=null;load();
+    }else if(designer){
+      designer.setMode('design');
+      drawer(0);
+    }
+    return;
+  }
+  if(kind(n)!=='java'||!designer)return;
+  const fp=npath(dirOf(n),base(n).replace(/\.java$/i,'')+'.form.json');
+  if(V.nodes[fp]){
+    if(rawForms.has(fp))rawForms.delete(fp);
+    openF(fp).then(()=>{
+      if(designer&&designer.activePath()===fp)designer.setMode('design');
+    });
+    drawer(0);
+    return;
+  }
+  sheet('Create a Swing form for '+base(n)+'? The generated Java will replace its current code.',[
+    {label:'Create form',run:()=>createSwingFormForJava(n)},
+    {label:'Cancel'}
+  ]);
+}
+
+async function createSwingFormForJava(javaPath){
+  const parent=dirOf(javaPath);
+  const rootDir=V.nodes[parent];if(!rootDir||!rootDir.dir){toast('Open a folder first');return}
+  const fname=base(javaPath).replace(/\.java$/i,'')+'.form.json';
+  const fp=npath(parent,fname);
+  if(V.nodes[fp]){await openF(fp);drawer(0);return}
+  const cls=classNameFromFormPath(javaPath);
+  let old='';
+  try{old=javaPath===S.active?docText(javaPath):(S.files[javaPath]!==undefined?S.files[javaPath]:(await F.read(javaPath)))}catch(e){}
+  const pm=/^\s*package\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*;/m.exec(old||'');
+  const model=newForm(cls,cls);
+  if(pm)model.packageName=pm[1];
+  const json=serializeForm(model),code=generateJava(model);
+  try{
+    const r=await Folder.create({parentId:rootDir.id,name:fname,dir:false});
+    addNode(parent,r);
+    S.files[fp]=json;V.dirty.delete(fp);
+    await F.write(fp,json);
+    S.files[javaPath]=code;delete cache[javaPath];V.dirty.delete(javaPath);
+    await F.write(javaPath,code);
+    invalidateIndex();
+    try{await refresh(parent)}catch(e){}
+    tree();
+    cur=null;
+    await openF(fp);
+    drawer(0);
+  }catch(e){toast('Could not create form')}
+}
+
+designer=createDesigner({
+  root:$('#designer'),
+  isWide,
+  editRaw:path=>{rawForms.add(path);delete cache[path];cur=null;load()},
+  modelChanged:(path,text)=>{
+    S.files[path]=text;
+    V.dirty.add(path);
+    tabState();saveState();
+  },
+  saveModel:saveSwingModel,
+  openJava:(path)=>{openF(path);drawer(0)},
+  onState:()=>syncDesignerStatus()
+});
 
 // ---- start ----
 (async()=>{

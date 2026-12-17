@@ -1,6 +1,9 @@
 // Project templates for "New project…". Every file is created inside a new
 // folder in the open workspace, with the build/dependency files each ecosystem
 // expects. Commands in README files are meant to be run on a computer.
+import { starterSwingForm, serializeForm, generateJava } from './swing.js';
+
+const swingStarter = starterSwingForm();
 
 export const TEMPLATES = [
   {
@@ -332,6 +335,32 @@ class MainTest {
     }
   },
   {
+    id: 'swing',
+    name: 'Java Swing GUI',
+    group: 'JVM',
+    desc: 'Drag-and-drop form designer with live preview and Main.java',
+    main: 'Main.form.json',
+    run: 'javac Main.java\njava Main',
+    files: {
+      'Main.form.json': serializeForm(swingStarter),
+      'Main.java': generateJava(swingStarter),
+      'README.md': `# Java Swing GUI
+
+A standard Java Swing window built with the Pocket Code form designer.
+
+- \`Main.form.json\` is the form model. Edit it visually in Pocket Code with **Design UI** and try it with **Run**.
+- \`Main.java\` is generated from the form with no external dependencies.
+
+## Run on a computer
+
+\`\`\`
+javac Main.java
+java Main
+\`\`\`
+`
+    }
+  },
+  {
     id: 'kotlin',
     name: 'Kotlin (Gradle)',
     group: 'JVM',
@@ -649,6 +678,7 @@ const SUGGEST = {
   typescript: 'my-typescript-app',
   python: 'my-python-app',
   java: 'my-java-app',
+  swing: 'my-swing-app',
   kotlin: 'my-kotlin-app',
   c: 'my-c-app',
   cpp: 'my-cpp-app',
