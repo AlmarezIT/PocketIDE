@@ -3,7 +3,7 @@
 buildscript {
     
     repositories {
-        maven { url 'https://maven-central.storage-download.googleapis.com/m2/' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         google()
     }
     dependencies {
@@ -19,7 +19,7 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
-        maven { url 'https://maven-central.storage-download.googleapis.com/m2/' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         google()
     }
 }
