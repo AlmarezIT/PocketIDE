@@ -3,7 +3,7 @@ import {EditorState,StateField,Prec,Compartment} from '@codemirror/state';
 import {sug} from './sug.mjs';
 import {SN,expand} from './snip.mjs';
 import {defaultKeymap,history,historyKeymap,undo,redo,indentWithTab,toggleComment,moveLineUp,moveLineDown,copyLineDown} from '@codemirror/commands';
-import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,codeFolding} from '@codemirror/language';
+import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,codeFolding,syntaxTree} from '@codemirror/language';
 import {closeBrackets,closeBracketsKeymap,autocompletion,completionKeymap} from '@codemirror/autocomplete';
 import {search,highlightSelectionMatches,setSearchQuery,SearchQuery,findNext,findPrevious,replaceNext,replaceAll,getSearchQuery} from '@codemirror/search';
 import {lint, linter} from '@codemirror/lint';
@@ -2229,17 +2229,16 @@ function openRecentSheet(){
 
 function openStructureSheet(){
   if(!S.active){ toast('Open a file first'); return; }
-  // Use CodeMirror's outline/tree-sitter to get structure
   const outline = getOutline(S.active);
   if(!outline.length){ toast('No structure found'); return; }
-  openSheetContent('Structure', renderStructureSheet(outline));
+  openSheetContent('Structure', function(content){ renderStructureSheet(outline, content); });
 }
 
 function openProblemsSheet(){
   if(!S.active){ toast('Open a file first'); return; }
   const problems = getProblems(S.active);
   if(!problems.length){ toast('No problems'); return; }
-  openSheetContent('Problems', renderProblemsSheet(problems));
+  openSheetContent('Problems', function(content){ renderProblemsSheet(problems, content); });
 }
 
 function openSheetContent(title, contentFn){
@@ -2251,9 +2250,12 @@ function openSheetContent(title, contentFn){
   sheet.hidden = false; $('#sh').hidden = false;
 }
 
-function renderStructureSheet(outline){
-  const content = $('#si');
+function renderStructureSheet(outline, content){
   content.innerHTML = '';
+  if(!outline.length){
+    content.textContent = 'No structure found';
+    return;
+  }
   for(const item of outline){
     const row = document.createElement('div');
     row.className = 'da';
@@ -2264,8 +2266,7 @@ function renderStructureSheet(outline){
   }
 }
 
-function renderProblemsSheet(problems){
-  const content = $('#si');
+function renderProblemsSheet(problems, content){
   content.innerHTML = '';
   if(!problems.length){
     content.textContent = 'No problems';
@@ -2285,21 +2286,89 @@ function getProblems(filePath){
   const linter = getLinter(kind(filePath));
   if(!linter) return [];
   const text = S.files[filePath] || '';
-  const doc = view.state.doc;
-  // Create a temporary view state to run linter
-  const state = EditorState.create({doc: text, extensions: [linter(text)]});
-  return []; // Simplified - would need proper lint integration
+  const diagnostics = [];
+  
+  // Run the linter on the text
+  try {
+    // Create a minimal EditorView to run the linter
+    const tempState = EditorState.create({doc: text});
+    const tempView = new EditorView({state: tempState, parent: document.createElement('div')});
+    const results = linter(tempView);
+    tempView.destroy();
+    
+    for(const d of results){
+      const line = tempState.doc.lineAt(d.from).number;
+      diagnostics.push({
+        line,
+        severity: d.severity || 'error',
+        message: d.message
+      });
+    }
+  } catch(e) {
+    // Fallback: basic syntax check
+    try { new Function(text); } 
+    catch(e) {
+      const match = e.message.match(/line (\d+)/i);
+      const line = match ? parseInt(match[1], 10) : 1;
+      diagnostics.push({ line, severity: 'error', message: e.message });
+    }
+  }
+  return diagnostics;
 }
 
 function getOutline(filePath){
-  // Use CodeMirror's syntax tree to extract functions/classes
   const text = S.files[filePath] || '';
   if(!text) return [];
   const kindType = kind(filePath);
   const lang = LANG[kindType];
   if(!lang) return [];
-  // Simplified - would use CodeMirror's syntax tree
-  return [];
+  
+  try {
+    const state = EditorState.create({doc: text, extensions: [lang]});
+    const tree = syntaxTree(state);
+    const outline = [];
+    
+    tree.iterate({
+      enter: (type, from, to) => {
+        const name = type.name;
+        // Look for function/class/method definitions
+        if(name && (
+          name.endsWith('Function') || 
+          name.endsWith('FunctionDeclaration') ||
+          name.endsWith('FunctionExpression') ||
+          name.endsWith('ArrowFunction') ||
+          name.endsWith('MethodDefinition') ||
+          name.endsWith('ClassDeclaration') ||
+          name.endsWith('ClassExpression') ||
+          name === 'function_declaration' ||
+          name === 'method_definition' ||
+          name === 'class_declaration' ||
+          name === 'function_definition' ||
+          name === 'class_definition'
+        )){
+          const line = state.doc.lineAt(from).number;
+          let nameStr = '';
+          // Try to find the name
+          tree.iterate({
+            enter: (t, f, t2) => {
+              if(t.name === 'identifier' || t.name === 'property_identifier' || t.name === 'function_name' || t.name === 'class_name'){
+                nameStr = text.substring(f, t2);
+              }
+            },
+            from, to
+          });
+          if(nameStr){
+            outline.push({ name: nameStr, line, type: name.includes('Class') ? 'class' : 'function' });
+          }
+        }
+      },
+      from: 0,
+      to: text.length
+    });
+    return outline;
+  } catch(e) {
+    return [];
+  }
 }
 
 function jumpToLine(line){
