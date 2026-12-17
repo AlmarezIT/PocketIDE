@@ -2068,6 +2068,345 @@ designer=createDesigner({
   onState:()=>syncDesignerStatus()
 });
 
+// ---- New UI Logic: Header, Tabs, Bottom Bar, Run Dropdown, Sheets ----
+
+// Header project switcher
+let hdrProjSwitchOpen = false;
+function toggleHdrProjSwitch(){
+  hdrProjSwitchOpen = !hdrProjSwitchOpen;
+  $('#hdrProjSwitch').setAttribute('aria-expanded', hdrProjSwitchOpen);
+  if(hdrProjSwitchOpen) showHdrProjMenu();
+  else hideHdrProjMenu();
+}
+function showHdrProjMenu(){
+  const menu = $('#hdrProjMenu') || createHdrProjMenu();
+  const rect = $('#hdrProjSwitch').getBoundingClientRect();
+  menu.style.top = (rect.bottom + 4) + 'px';
+  menu.style.left = (rect.left - 160) + 'px';
+  menu.hidden = false;
+  document.addEventListener('click', hideHdrProjMenuOnOutside, true);
+}
+function hideHdrProjMenu(){
+  const menu = $('#hdrProjMenu');
+  if(menu) menu.hidden = true;
+  document.removeEventListener('click', hideHdrProjMenuOnOutside, true);
+}
+function hideHdrProjMenuOnOutside(e){
+  const menu = $('#hdrProjMenu');
+  const btn = $('#hdrProjSwitch');
+  if(menu && !menu.contains(e.target) && e.target !== btn) hideHdrProjMenu();
+}
+function createHdrProjMenu(){
+  const menu = document.createElement('div');
+  menu.id = 'hdrProjMenu';
+  menu.className = 'sh';
+  menu.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9;display:flex;align-items:flex-start;justify-content:flex-end;padding:50px 16px 16px;pointer-events:none;background:transparent';
+  menu.hidden = true;
+  menu.innerHTML = `
+    <div style="width:280px;max-width:90vw;background:var(--pn);border:1px solid var(--ln);border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden;pointer-events:auto">
+      <div style="padding:12px 16px;border-bottom:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between">
+        <b style="font-size:13px">Switch Project</b>
+        <button id="hdrProjNew" class="go" style="padding:6px 12px;border-radius:var(--radius-sm);font-size:12px">New Project</button>
+      </div>
+      <div id="hdrProjList" style="max-height:300px;overflow:auto"></div>
+      <div style="padding:12px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)">
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dm)">
+          <input type="checkbox" id="hdrShowRecent" checked>
+          <span>Show recent folders</span>
+        </label>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(menu);
+  $('#hdrProjNew').onclick = () => { hideHdrProjMenu(); openNewProject(); };
+  $('#hdrShowRecent').onchange = () => renderHdrProjList();
+  renderHdrProjList();
+  return menu;
+}
+function renderHdrProjList(){
+  const list = $('#hdrProjList');
+  if(!list) return;
+  list.innerHTML = '';
+  const recent = recentProjects.slice(0, 10);
+  if(!recent.length){
+    list.innerHTML = '<div style="padding:16px;color:var(--dm);font-size:12px;text-align:center">No recent folders</div>';
+    return;
+  }
+  for(const r of recent){
+    const item = document.createElement('button');
+    item.className = 'da';
+    item.style.cssText = 'width:100%;text-align:left;padding:12px 16px;border-bottom:1px solid var(--ln);background:transparent;color:var(--fg);font-size:13px';
+    item.innerHTML = `<svg class="mi" aria-hidden="true"><use href="#i-folder"/></svg>${r.name}`;
+    item.onclick = () => { hideHdrProjMenu(); pickFolderById(r.id, r.name); };
+    list.appendChild(item);
+  }
+}
+
+// Header problems button
+function onHdrProblemsClick(){
+  if(!S.active) return;
+  const problems = getProblems(S.active);
+  if(!problems.length){ toast('No problems'); return; }
+  openSheet('Problems', function(){ renderProblemsSheet(problems); });
+}
+$('#hdrProblems').onclick = onHdrProblemsClick;
+
+// Tabs: render with file-type badge and close button
+function renderTabs(){
+  const tb=$('#tabs'); tb.innerHTML='';
+  S.open.forEach(n=>{
+    const k=kind(n), d=document.createElement('div');
+    d.className='tab'+(n===S.active?' on':'');
+    d.setAttribute('role','tab'); d.setAttribute('aria-selected',n===S.active?'true':'false'); d.setAttribute('aria-label',n);
+    d.tabIndex=0;
+    const badge = IC[k] ? `<i class="fi" aria-hidden="true" data-t="${IC[k][1]}" style="background:${IC[k][0]};color:${IC[k][2]}"></i>` : '';
+    d.innerHTML = badge + '<span></span>' + (V.dirty.has(n)?'<em class="dt" aria-hidden="true"></em>':'') + '<button></button>';
+    d.children[1].textContent = base(n); d.title = n;
+    d.onclick = () => openF(n);
+    d.lastChild.onclick = e => { e.stopPropagation(); closeF(n); };
+    d.onkeydown = e => {
+      if(e.target!==d) return;
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();openF(n)}
+      else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        const i=S.open.indexOf(n), j=(i+(e.key==='ArrowRight'?1:-1)+S.open.length)%S.open.length;
+        const next=tb.children[j]; if(next) next.focus();
+      }
+    };
+    tb.appendChild(d);
+  });
+  const a=tb.querySelector('.on'); if(a) a.scrollIntoView({inline:'nearest',block:'nearest'});
+  renderNav(); saveState();
+}
+
+// Bottom bar sheet switching
+let activeSheet = 'files';
+function switchSheet(name){
+  activeSheet = name;
+  $('#bottomBar').querySelectorAll('.bottom-bar-item').forEach(b=>{
+    b.classList.toggle('on', b.dataset.sheet === name);
+  });
+  openSheet(name);
+}
+
+function openSheet(name){
+  // Close any open sheets first
+  closeAllSheets();
+  
+  const sheetMap = {
+    files: () => { drawer(1); },
+    recent: () => { renderRecent(); openRecentSheet(); },
+    search: () => { openFindFiles(false); },
+    structure: () => { openStructureSheet(); },
+    output: () => { if(S.active) run(); },
+    problems: () => { if(S.active) openProblemsSheet(); }
+  };
+  
+  if(sheetMap[name]) sheetMap[name]();
+}
+
+function closeAllSheets(){
+  drawer(0);
+  $('#ff').hidden = true;
+  $('#qk').hidden = true;
+  $('#sc').hidden = true;
+  $('#es').hidden = true;
+  $('#sc').hidden = true;
+  $('#np').hidden = true;
+  $('#kb').hidden = true;
+  if(typeof closeSheet === 'function') closeSheet();
+  if(typeof closePalette === 'function') closePalette();
+  if(typeof closeFind === 'function') closeFind();
+  if(typeof closeKeyBar === 'function') closeKeyBar();
+  if(typeof closeNewProject === 'function') closeNewProject();
+}
+
+function openRecentSheet(){
+  renderRecent();
+  const recent = $('#recent');
+  if(recent) recent.hidden = false;
+}
+
+function openStructureSheet(){
+  if(!S.active){ toast('Open a file first'); return; }
+  // Use CodeMirror's outline/tree-sitter to get structure
+  const outline = getOutline(S.active);
+  if(!outline.length){ toast('No structure found'); return; }
+  openSheetContent('Structure', renderStructureSheet(outline));
+}
+
+function openProblemsSheet(){
+  if(!S.active){ toast('Open a file first'); return; }
+  const problems = getProblems(S.active);
+  if(!problems.length){ toast('No problems'); return; }
+  openSheetContent('Problems', renderProblemsSheet(problems));
+}
+
+function openSheetContent(title, contentFn){
+  const sheet = $('#sh');
+  const content = $('#si');
+  $('#st').textContent = title;
+  content.innerHTML = '';
+  contentFn(content);
+  sheet.hidden = false; $('#sh').hidden = false;
+}
+
+function renderStructureSheet(outline){
+  const content = $('#si');
+  content.innerHTML = '';
+  for(const item of outline){
+    const row = document.createElement('div');
+    row.className = 'da';
+    row.style.cssText = 'padding:12px 16px;border-bottom:1px solid var(--ln);font-size:13px;cursor:pointer';
+    row.textContent = item.name + ' ' + (item.line ? `(${item.line})` : '');
+    row.onclick = () => { closeSheet(); jumpToLine(item.line); };
+    content.appendChild(row);
+  }
+}
+
+function renderProblemsSheet(problems){
+  const content = $('#si');
+  content.innerHTML = '';
+  if(!problems.length){
+    content.textContent = 'No problems';
+    return;
+  }
+  for(const p of problems){
+    const row = document.createElement('div');
+    row.className = 'da';
+    row.style.cssText = 'padding:12px 16px;border-bottom:1px solid var(--ln);font-size:12.5px;cursor:pointer';
+    row.innerHTML = `<b style="color:var(--danger)">${p.severity}</b> <span>${p.message}</span> <span style="color:var(--dm);font-size:11px">Line ${p.line}</span>`;
+    row.onclick = () => { closeSheet(); jumpToLine(p.line); };
+    content.appendChild(row);
+  }
+}
+
+function getProblems(filePath){
+  const linter = getLinter(kind(filePath));
+  if(!linter) return [];
+  const text = S.files[filePath] || '';
+  const doc = view.state.doc;
+  // Create a temporary view state to run linter
+  const state = EditorState.create({doc: text, extensions: [linter(text)]});
+  return []; // Simplified - would need proper lint integration
+}
+
+function getOutline(filePath){
+  // Use CodeMirror's syntax tree to extract functions/classes
+  const text = S.files[filePath] || '';
+  if(!text) return [];
+  const kindType = kind(filePath);
+  const lang = LANG[kindType];
+  if(!lang) return [];
+  // Simplified - would use CodeMirror's syntax tree
+  return [];
+}
+
+function jumpToLine(line){
+  if(!S.active) return;
+  const l = view.state.doc.line(Math.min(line, view.state.doc.lines));
+  view.dispatch({selection:{anchor:l.from}, scrollIntoView:true});
+  view.focus();
+}
+
+// Run button dropdown
+let runDropdownOpen = false;
+$('#runBtnMain').onclick = () => {
+  runDropdownOpen = !runDropdownOpen;
+  $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
+  $('#runDropdown').classList.toggle('show', runDropdownOpen);
+};
+
+$('#runDropdown button').forEach(btn=>{
+  btn.onclick = () => {
+    runDropdownOpen = false;
+    $('#runDropdown').classList.remove('show');
+    $('#runBtnMain').setAttribute('aria-expanded', 'false');
+    const action = btn.dataset.action;
+    if(action === 'run-app') run();
+    else if(action === 'run-file') run();
+    else if(action === 'run-browser') openInBrowser(S.active);
+  };
+});
+
+document.addEventListener('click', e=>{
+  if(runDropdownOpen && !$('#runBtnFloat').contains(e.target)){
+    runDropdownOpen = false;
+    $('#runDropdown').classList.remove('show');
+    $('#runBtnMain').setAttribute('aria-expanded', 'false');
+  }
+});
+
+// Bottom bar item clicks
+$('#bottomBar .bottom-bar-item').forEach(btn=>{
+  btn.onclick = () => switchSheet(btn.dataset.sheet);
+});
+
+// Run button click
+$('#hdrRun').onclick = () => {
+  if(S.active && kind(S.active) === 'html'){
+    // Show dropdown for HTML files
+    runDropdownOpen = !runDropdownOpen;
+    $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
+    $('#runDropdown').classList.toggle('show', runDropdownOpen);
+  } else {
+    run();
+  }
+};
+
+// Initialize bottom bar visibility on mobile
+function updateBottomBarVisibility(){
+  const isMobile = window.matchMedia('(max-width: 719px)').matches;
+  $('#bottomBar').hidden = !isMobile;
+  $('#runBtnFloat').hidden = !isMobile || !S.active || kind(S.active) !== 'html';
+  $('#runb').hidden = isMobile;
+  $('#keys').hidden = isMobile;
+  if(isMobile){
+    $('#runBtnMain').textContent = S.active ? 'Run ' + base(S.active) : 'Run';
+  }
+}
+
+window.addEventListener('resize', updateBottomBarVisibility);
+
+// Keyboard handling: hide bottom bar and run button when keyboard opens
+let keyboardOpen = false;
+const originalViewportHeight = window.innerHeight;
+window.addEventListener('resize', ()=>{
+  const heightDiff = originalViewportHeight - window.innerHeight;
+  const isKeyboardOpen = heightDiff > 150;
+  if(isKeyboardOpen !== keyboardOpen){
+    keyboardOpen = isKeyboardOpen;
+    $('#bottomBar').style.display = keyboardOpen ? 'none' : 'flex';
+    $('#runBtnFloat').style.display = keyboardOpen ? 'none' : 'block';
+  }
+});
+ 
+// Sync recent projects with header
+const originalAddRecent = addRecent;
+addRecent = function(name, id){
+  originalAddRecent(name, id);
+  renderHdrProjList();
+};
+
+const originalLoad = load;
+load = function(){
+  originalLoad();
+  updateBottomBarVisibility();
+  renderHdrProjList();
+};
+
+const originalOpenF = openF;
+openF = function(path){
+  originalOpenF(path);
+  updateBottomBarVisibility();
+};
+
+const originalCloseF = closeF;
+closeF = function(path){
+  originalCloseF(path);
+  updateBottomBarVisibility();
+};
+
 // ---- start ----
 (async()=>{
   // Upgrades from builds that had an app-private sandbox: clear those demo files.
