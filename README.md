@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Android 5.1+" src="https://img.shields.io/badge/Android-5.1%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
-  <img alt="Version 1.12.0" src="https://img.shields.io/badge/version-1.12.0-3574F0?style=flat-square">
+  <img alt="Version 1.13.0" src="https://img.shields.io/badge/version-1.13.0-3574F0?style=flat-square">
   <img alt="APK 5.2 MB" src="https://img.shields.io/badge/APK-5.2%20MB-6AAB73?style=flat-square">
   <img alt="No account needed" src="https://img.shields.io/badge/account-not%20required-9DA0A8?style=flat-square">
 </p>
@@ -63,7 +63,7 @@ Pocket Code is not on Google Play yet. [**Download the latest APK**](https://git
 
 Every push to `main` automatically bumps the version, builds `pocket-code-v<version>.apk`, commits the updated version files and README, and publishes a GitHub Release with the APK and generated release notes. Older builds and per-commit artifacts are available under the [Build & Release APK workflow](https://github.com/AlmarezIT/PocketIDE/actions/workflows/build-apk.yml).
 
-Current version: **1.12.0** (versionCode 16) · APK ~5.2 MB · Android 5.1–14+.
+Current version: **1.13.0** (versionCode 17) · APK ~5.2 MB · Android 5.1–14+.
 
 ## Permissions and privacy
 
