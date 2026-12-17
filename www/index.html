@@ -35,26 +35,51 @@ button:focus-visible,input:focus-visible,select:focus-visible,[role=tab]:focus-v
 input:focus-visible,select:focus-visible{outline:none;border-color:var(--ac);box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 28%,transparent)}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .spr{display:none}
-/* ---- main toolbar ---- */
-.top{display:flex;align-items:center;gap:2px;height:40px;padding:0 5px;background:var(--pn);border-bottom:1px solid var(--ln);position:relative;flex:none}
-.top button{width:32px;height:30px;border-radius:var(--radius-md);display:grid;place-items:center;flex:none;min-height:var(--touch-target);min-width:var(--touch-target)}
-.top button:active{background:var(--ln)}
-.wtitle{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;padding:0 7px;overflow:hidden}
-.wtitle #croot{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.go{background:linear-gradient(135deg,var(--run),#2F68D8);color:#fff}
-.go svg{fill:#fff;stroke:none;width:17px;height:17px}
-.go:active{background:linear-gradient(135deg,#5A3DD8,#2A58C8)}
+/* ---- header ---- */
+.top{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px;background:var(--pn);border-bottom:1px solid var(--ln);position:relative;flex:none}
+.top .hdr-left{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.top .hdr-left button{width:32px;height:30px;border-radius:var(--radius-md);display:grid;place-items:center;flex:none;min-height:var(--touch-target);min-width:var(--touch-target)}
+.top .hdr-left button:active{background:var(--ln)}
+.hdr-project{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.hdr-badge{width:20px;height:20px;border-radius:4px;background:var(--ac);color:#fff;display:grid;place-items:center;flex:none}
+.hdr-badge svg{width:14px;height:14px}
+.hdr-proj-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.hdr-proj-name{display:flex;align-items:center;gap:6px;min-width:0}
+.hdr-proj-name #hdrProjName{font-size:13px;font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr-proj-name button{width:20px;height:20px;border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--dm);flex:none;min-height:24px;min-width:24px}
+.hdr-proj-name button:active{background:var(--ln)}
+.hdr-proj-name button svg{width:12px;height:12px}
+.hdr-proj-status{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dm);white-space:nowrap}
+.hdr-sep{color:var(--ln2)}
+.hdr-proj-status #hdrSavedStatus{color:var(--ok)}
+.hdr-proj-status #hdrLang{color:var(--dm)}
+.top .hdr-center{display:flex;align-items:center;gap:8px;flex:none}
+.hdr-btn{width:32px;height:30px;border-radius:var(--radius-md);display:grid;place-items:center;color:var(--dm);flex:none;min-height:var(--touch-target);min-width:var(--touch-target)}
+.hdr-btn:active{background:var(--ln)}
+.hdr-problems{position:relative;color:var(--danger)}
+.hdr-problems .hdr-badge-count{position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.top .hdr-right{display:flex;align-items:center;gap:4px;flex:none}
+.top .hdr-right button{width:32px;height:30px;border-radius:var(--radius-md);display:grid;place-items:center;flex:none;min-height:var(--touch-target);min-width:var(--touch-target)}
+.top .hdr-right button:active{background:var(--ln)}
+.top .hdr-right .go{width:auto;padding:0 12px;border-radius:var(--radius-md);background:linear-gradient(135deg,var(--run),#2F68D8);color:#fff;display:flex;align-items:center;gap:6px}
+.top .hdr-right .go svg{fill:#fff;stroke:none;width:17px;height:17px}
+.top .hdr-right .go:active{background:linear-gradient(135deg,#5A3DD8,#2A58C8)}
+
 /* ---- editor tabs ---- */
 .tabs{display:flex;overflow-x:auto;background:var(--pn);border-bottom:1px solid var(--ln);scrollbar-width:none;min-height:36px;padding:0 4px;flex:none}
 .tabs::-webkit-scrollbar{display:none}
-.tab{display:flex;align-items:center;gap:6px;padding:0 2px 0 11px;white-space:nowrap;color:var(--dm);flex:none;position:relative;height:36px;border-bottom:1px solid transparent;border-radius:var(--radius-md) var(--radius-md) 0 0}
+.tab{display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;white-space:nowrap;color:var(--dm);flex:none;position:relative;height:36px;border-bottom:1px solid transparent;border-radius:var(--radius-md) var(--radius-md) 0 0}
 .tab.on{color:var(--fg);background:var(--bg);border-bottom-color:var(--bg);margin-bottom:-1px}
 .tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--ac)}
-.tab button{width:24px;height:24px;border-radius:var(--radius-sm);font-size:15px;color:var(--dm)}
-.tab button::before{content:"×"}
-.tab .dt::before{content:"●"}
-/* ---- navigation bar (breadcrumbs) ---- */
-.nav{display:flex;align-items:center;gap:1px;min-height:25px;padding:0 8px;background:var(--bg);color:var(--dm);overflow-x:auto;scrollbar-width:none;flex:none;font-size:11.5px}
+.tab .fi{width:16px;height:16px;flex:none}
+.tab .fi svg{width:16px;height:16px}
+.tab .dt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab button{width:24px;height:24px;border-radius:var(--radius-sm);font-size:15px;color:var(--dm);display:flex;align-items:center;justify-content:center;flex:none;min-height:24px;min-width:24px}
+.tab button::before{content:"";width:14px;height:14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18 6L6 18M6 6l12 12' stroke='currentColor' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");background-size:14px;background-position:center;background-repeat:no-repeat}
+.tab button:active{background:var(--ln)}
+.tab .dt::before{display:none}
+/* ---- navigation bar (breadcrumbs) - hidden on mobile ---- */
+.nav{display:none;align-items:center;gap:1px;min-height:25px;padding:0 8px;background:var(--bg);color:var(--dm);overflow-x:auto;scrollbar-width:none;flex:none;font-size:11.5px}
 .nav::-webkit-scrollbar{display:none}
 .nseg{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 5px;border-radius:3px;color:var(--dm);white-space:nowrap;flex:none;min-width:0}
 .nseg.cur{color:var(--fg);max-width:230px;overflow:hidden;text-overflow:ellipsis;display:block;line-height:20px}
@@ -240,6 +265,28 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 }
 @media (max-width:479px){
   #sbeol,#sbind{display:none}
+}
+@media (max-width:719px){
+  .sb{display:none}
+  .nav{display:none}
+  .ed{border-radius:0}
+  .bottom-bar{display:flex;position:fixed;bottom:0;left:0;right:0;height:56px;background:var(--pn);border-top:1px solid var(--ln);border-radius:var(--radius-lg) var(--radius-lg) 0 0;z-index:10;display:flex;align-items:center;justify-content:space-around;padding:0 4px;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .bottom-bar-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 8px;color:var(--dm);font-size:10px;flex:1;max-width:80px;cursor:pointer;min-height:44px}
+  .bottom-bar-item svg{width:20px;height:20px}
+  .bottom-bar-item span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bottom-bar-item.on{color:var(--ac)}
+  .bottom-bar-item:active{background:var(--sel);border-radius:var(--radius-md)}
+  .run-btn-float{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:11}
+  .run-btn-float .go{padding:0 16px;height:44px;border-radius:var(--radius-md);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+  .run-btn-float .go .arrow{width:16px;height:16px;margin-left:4px}
+  .run-dropdown{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:8px;background:var(--pn);border:1px solid var(--ln);border-radius:var(--radius-md);box-shadow:var(--shadow);padding:4px;min-width:160px;display:none;flex-direction:column}
+  .run-dropdown.show{display:flex}
+  .run-dropdown button{width:100%;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--radius-sm);background:transparent;color:var(--fg);font-size:13px;text-align:left;border:none;cursor:pointer}
+  .run-dropdown button:active{background:var(--sel);border-radius:var(--radius-sm)}
+  .run-dropdown button svg{width:18px;height:18px;color:var(--dm)}
+  .run-btn-float .go .arrow{transition:transform .2s}
+  .run-btn-float.open .go .arrow{transform:rotate(180deg)}
+  .keys{display:none}
 }
 @media (hover:hover){
   .top button:hover,.dh button:hover,.rh button:hover,.tab button:hover,.row .act:hover,.row .chev:hover,.nseg:hover{background:var(--pn2)}
@@ -511,6 +558,15 @@ input.swrange:disabled{cursor:default}
 <symbol id="i-theme" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M9.5 9.5v10"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+<symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></symbol>
+<symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 2L2 22h20z"/><path d="M12 9v6m0 4h.01"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17.5z"/><path d="M3.5 8.5v7.5a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5v-7.5"/></symbol>
+<symbol id="i-git-branch" viewBox="0 0 24 24"><path d="M6 3v12M18 3v12M6 3h12"/><circle cx="6" cy="3" r="3"/><circle cx="18" cy="15" r="3"/></symbol>
+<symbol id="i-file-code" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M10 12l-2 2 2 2"/><path d="M14 18l2-2-2-2"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 12h8"/><path d="M8 16h5"/></symbol>
 </svg>
 <nav class="rail" id="rail" aria-label="Tool windows">
   <button id="rproj" class="on" aria-label="Project" aria-expanded="true" title="Project"><svg aria-hidden="true"><use href="#i-folder"/></svg></button>
@@ -522,12 +578,34 @@ input.swrange:disabled{cursor:default}
   <button id="rtheme" aria-label="Switch theme" title="Switch theme"><svg aria-hidden="true"><use href="#i-theme"/></svg></button>
 </nav>
 <header class="top">
-  <button id="menu" aria-label="Open project files" aria-expanded="false"><svg aria-hidden="true" focusable="false"><use href="#i-menu"/></svg></button>
-  <div class="wtitle" aria-label="Workspace"><span id="croot">Pocket Code</span></div>
-  <button id="findb" aria-label="Find in file"><svg aria-hidden="true" focusable="false"><use href="#i-search"/></svg></button>
-  <button id="dsg" aria-label="Design UI" title="Design UI" hidden><svg aria-hidden="true" focusable="false"><use href="#i-layout"/></svg></button>
-  <button id="runb" class="go" aria-label="Run file"><svg aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button>
-  <button id="more" aria-label="All actions"><svg aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button>
+  <div class="hdr-left">
+    <button id="hdr-menu" aria-label="Open project files" aria-expanded="false"><svg aria-hidden="true" focusable="false"><use href="#i-menu"/></svg></button>
+    <div class="hdr-project">
+      <span class="hdr-badge" id="hdrBadge"><svg aria-hidden="true"><use href="#i-folder-open"/></svg></span>
+      <div class="hdr-proj-info">
+        <div class="hdr-proj-name">
+          <span id="hdrProjName">Pocket Code</span>
+          <button id="hdrProjSwitch" aria-label="Switch project" aria-expanded="false"><svg aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+        </div>
+        <div class="hdr-proj-status" id="hdrProjStatus">
+          <span id="hdrSavedStatus">Saved</span>
+          <span class="hdr-sep">·</span>
+          <span id="hdrLang">Plain text</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="hdr-center">
+    <button id="hdrProblems" class="hdr-btn hdr-problems" aria-label="Problems" title="Problems" hidden>
+      <svg aria-hidden="true"><use href="#i-warning"/></svg>
+      <span id="hdrProblemsCount" class="hdr-badge-count">0</span>
+    </button>
+  </div>
+  <div class="hdr-right">
+    <button id="hdrFind" aria-label="Find in file"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+    <button id="hdrRun" class="go" aria-label="Run file"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+    <button id="hdrMore" aria-label="All actions"><svg aria-hidden="true"><use href="#i-dots"/></svg></button>
+  </div>
 </header>
 <nav class="tabs" id="tabs" role="tablist" aria-label="Open files"></nav>
 <div class="nav" id="nav" aria-label="File path" hidden></div>
@@ -672,6 +750,46 @@ input.swrange:disabled{cursor:default}
 <section class="sh" id="sh" role="dialog" aria-modal="true" aria-label="File actions" hidden><b id="st"></b><div id="si"></div></section>
 <div class="md" id="md" role="dialog" aria-modal="true" aria-label="Enter a name" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
 <div class="to" id="to" role="status" aria-live="polite" hidden></div>
+<!-- Bottom bar (mobile) -->
+<nav class="bottom-bar" id="bottomBar" aria-label="Bottom navigation" hidden>
+  <button class="bottom-bar-item" data-sheet="files" aria-label="Files">
+    <svg aria-hidden="true"><use href="#i-folder"/></svg>
+    <span>Files</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="recent" aria-label="Recent">
+    <svg aria-hidden="true"><use href="#i-file-text"/></svg>
+    <span>Recent</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="search" aria-label="Search">
+    <svg aria-hidden="true"><use href="#i-search"/></svg>
+    <span>Search</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="structure" aria-label="Structure">
+    <svg aria-hidden="true"><use href="#i-file-code"/></svg>
+    <span>Structure</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="output" aria-label="Output">
+    <svg aria-hidden="true"><use href="#i-play"/></svg>
+    <span>Output</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="problems" aria-label="Problems">
+    <svg aria-hidden="true"><use href="#i-warning"/></svg>
+    <span>Problems</span>
+  </button>
+</nav>
+<!-- Floating Run button with dropdown -->
+<div class="run-btn-float" id="runBtnFloat" hidden>
+  <button class="go" id="runBtnMain" aria-label="Run" aria-expanded="false" aria-haspopup="true">
+    <svg aria-hidden="true"><use href="#i-play"/></svg>
+    <span id="runBtnText">Run</span>
+    <svg class="arrow" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+  </button>
+  <div class="run-dropdown" id="runDropdown" role="menu" aria-label="Run options">
+    <button role="menuitem" data-action="run-app" aria-label="Run app"><svg aria-hidden="true"><use href="#i-play"/></svg>Run app</button>
+    <button role="menuitem" data-action="run-file" aria-label="Run current file"><svg aria-hidden="true"><use href="#i-file-code"/></svg>Run current file</button>
+    <button role="menuitem" data-action="run-browser" aria-label="Open in browser"><svg aria-hidden="true"><use href="#i-box"/></svg>Open in browser</button>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
