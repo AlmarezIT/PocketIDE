@@ -571,17 +571,25 @@ function toggleSidebar(){
     if(!document.body.classList.contains('noside'))tree();
   }else drawer(document.body.classList.contains('o')?0:1);
 }
-$('#menu').onclick=toggleSidebar;$('#scrim').onclick=()=>drawer(0);
-$('#more').onclick=()=>openPalette();$('#pmore').onclick=()=>openPalette();
-$('#pnew').onclick=()=>$('#nb').click();
-$('#rproj').onclick=toggleSidebar;
-$('#rsearch').onclick=()=>openFindFiles(false);
-$('#rrun').onclick=()=>$('#runb').click();
-$('#rdsg').onclick=()=>designerAction();
-$('#dsg').onclick=()=>designerAction();
-$('#rset').onclick=openSettings;
-$('#rtheme').onclick=()=>$('#tg').click();
-matchMedia('(min-width:720px)').addEventListener('change',()=>{document.body.classList.remove('o');syncMenu();tree()});
+$('#hdr-menu').onclick = () => toggleSidebar();
+$('#scrim').onclick = () => drawer(0);
+$('#hdrMore').onclick = () => openPalette();
+$('#hdrProjSwitch').onclick = () => toggleHdrProjSwitch();
+$('#hdrFind').onclick = () => openFindFiles(false);
+$('#hdrRun').onclick = () => {
+  if (S.active && kind(S.active) === 'html') {
+    runDropdownOpen = !runDropdownOpen;
+    $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
+    $('#runDropdown').classList.toggle('show', runDropdownOpen);
+  } else {
+    run();
+  }
+};
+matchMedia('(min-width:720px)').addEventListener('change', () => {
+  document.body.classList.remove('o');
+  syncMenu();
+  tree();
+});
 
 // ---- folder picker + folder lifecycle ----
 async function pickFolder(){

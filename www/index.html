@@ -264,7 +264,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
   #np{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,92vw);height:min(640px,84vh);border:1px solid var(--ln);border-radius:8px;box-shadow:var(--shadow);overflow:hidden;padding:0}
 }
 /* ---- bottom bar (mobile only) ---- */
-.bottom-bar{display:none}
+.bottom-bar{display:none;position:fixed;bottom:0;left:0;right:0;height:56px;background:var(--pn);border-top:1px solid var(--ln);border-radius:var(--radius-lg) var(--radius-lg) 0 0;z-index:10;display:flex;align-items:center;justify-content:space-around;padding:0 4px;padding-bottom:env(safe-area-inset-bottom,0px)}
 .bottom-bar-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 8px;color:var(--dm);font-size:10px;flex:1;max-width:80px;cursor:pointer;min-height:44px}
 .bottom-bar-item svg{width:20px;height:20px}
 .bottom-bar-item span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -280,6 +280,7 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .run-dropdown button svg{width:18px;height:18px;color:var(--dm)}
 .run-btn-float .go .arrow{transition:transform .2s}
 .run-btn-float.open .go .arrow{transform:rotate(180deg)}
+.run-btn-float.hidden{display:none}
 
 @media (max-width:479px){
   #sbeol,#sbind{display:none}
@@ -747,12 +748,74 @@ input.swrange:disabled{cursor:default}
     <span>Problems</span>
   </button>
 </nav>
+<!-- Drawer (project files) -->
+<aside class="dr" id="dr" aria-label="Project files and actions">
+  <div class="dh"><b>Project</b><small id="wname">No folder open</small><div class="dha"><button id="pnew" aria-label="New file" title="New file"><svg aria-hidden="true"><use href="#i-fileplus"/></svg></button><button id="pmore" aria-label="All actions" title="All actions"><svg aria-hidden="true"><use href="#i-more"/></svg></button></div></div>
+  <div id="fl" role="tree" aria-label="Project files"></div>
+  <div class="da">
+    <div class="dag">
+      <button id="of"><svg class="mi" aria-hidden="true"><use href="#i-folder"/></svg>Open folder…</button>
+      <button id="clf" hidden><svg class="mi" aria-hidden="true"><use href="#i-close"/></svg>Close folder</button>
+      <button id="cpb"><svg class="mi" aria-hidden="true"><use href="#i-command"/></svg>Search Everywhere…</button>
+    </div>
+    <div class="dag" id="dcreate">
+      <input id="nf" placeholder="name.js, then Enter" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="New file name" hidden>
+      <button id="npb" hidden><svg class="mi" aria-hidden="true"><use href="#i-box"/></svg>New project…</button>
+      <button id="nb"><svg class="mi" aria-hidden="true"><use href="#i-fileplus"/></svg>New file</button>
+      <button id="nfd" hidden><svg class="mi" aria-hidden="true"><use href="#i-folderplus"/></svg>New folder</button>
+    </div>
+    <div class="dag" id="dnav">
+      <button id="gfb"><svg class="mi" aria-hidden="true"><use href="#i-file"/></svg>Go to file…</button>
+      <button id="glb"><svg class="mi" aria-hidden="true"><use href="#i-hash"/></svg>Go to line…</button>
+      <button id="ffb"><svg class="mi" aria-hidden="true"><use href="#i-search"/></svg>Find in files…</button>
+    </div>
+    <div class="dag">
+      <button id="scb"><svg class="mi" aria-hidden="true"><use href="#i-keyboard"/></svg>Shortcuts…</button>
+      <button id="edb"><svg class="mi" aria-hidden="true"><use href="#i-gear"/></svg>Editor settings…</button>
+    </div>
+    <div class="dag" id="dtransfer">
+      <input type="file" id="if" multiple hidden>
+      <input type="file" id="iz" accept=".zip,application/zip" hidden>
+      <button id="ib"><svg class="mi" aria-hidden="true"><use href="#i-import"/></svg>Import files…</button>
+      <button id="izb" hidden><svg class="mi" aria-hidden="true"><use href="#i-import"/></svg>Import zip…</button>
+      <button id="ezb"><svg class="mi" aria-hidden="true"><use href="#i-export"/></svg>Export zip…</button>
+    </div>
+    <div class="dag">
+      <button id="sb"><svg class="mi" aria-hidden="true"><use href="#i-share"/></svg>Share current file</button>
+      <button id="tg"><svg class="mi" aria-hidden="true"><use href="#i-theme"/></svg>Switch theme</button>
+    </div>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="ss" id="ss" aria-hidden="true" hidden></div>
+<section class="sh" id="sh" role="dialog" aria-modal="true" aria-label="File actions" hidden><b id="st"></b><div id="si"></div></section>
+<div class="md" id="md" role="dialog" aria-modal="true" aria-label="Enter a name" hidden><div class="mbox"><b id="mt"></b><input id="mi" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Name"><div class="mrow"><button id="mc">Cancel</button><button id="mo" class="pri">OK</button></div></div></div>
+<div class="to" id="to" role="status" aria-live="polite" hidden></div>
+<!-- Bottom bar (mobile only) -->
+<nav class="bottom-bar" id="bottomBar" aria-label="Bottom navigation">
+  <button class="bottom-bar-item" data-sheet="files" aria-label="Files">
+    <svg aria-hidden="true"><use href="#i-folder"/></svg><span>Files</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="recent" aria-label="Recent">
+    <svg aria-hidden="true"><use href="#i-file-text"/></svg><span>Recent</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="search" aria-label="Search">
+    <svg aria-hidden="true"><use href="#i-search"/></svg><span>Search</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="structure" aria-label="Structure">
+    <svg aria-hidden="true"><use href="#i-file-code"/></svg><span>Structure</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="output" aria-label="Output">
+    <svg aria-hidden="true"><use href="#i-play"/></svg><span>Output</span>
+  </button>
+  <button class="bottom-bar-item" data-sheet="problems" aria-label="Problems">
+    <svg aria-hidden="true"><use href="#i-warning"/></svg><span>Problems</span>
+  </button>
+</nav>
 <!-- Floating Run button with dropdown -->
 <div class="run-btn-float" id="runBtnFloat">
   <button class="go" id="runBtnMain" aria-label="Run" aria-expanded="false" aria-haspopup="true">
-    <svg aria-hidden="true"><use href="#i-play"/></svg>
-    <span id="runBtnText">Run</span>
-    <svg class="arrow" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+    <svg aria-hidden="true"><use href="#i-play"/></svg><span id="runBtnText">Run</span><svg class="arrow" aria-hidden="true"><use href="#i-chevron-down"/></svg>
   </button>
   <div class="run-dropdown" id="runDropdown" role="menu" aria-label="Run options">
     <button role="menuitem" data-action="run-app" aria-label="Run app"><svg aria-hidden="true"><use href="#i-play"/></svg>Run app</button>
