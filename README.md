@@ -33,6 +33,16 @@
 | <img src="docs/screenshots/04-new-project.png" width="220" alt="New project template picker"> | <img src="docs/screenshots/05-find-in-files.png" width="220" alt="Find in files results"> | <img src="docs/screenshots/06-tablet.png" width="220" alt="Tablet layout with tool window rail"> |
 | **18 languages, ready-made projects** | **Search and replace across the folder** | **Tool window rail from 720 px** |
 
+| Live Preview | Structure | Problems |
+|:--:|:--:|:--:|
+| <img src="docs/screenshots/01-editor-dark.png" width="220" alt="Live Preview with auto-reload"> | <img src="docs/screenshots/06-structure.png" width="220" alt="Structure panel with functions/classes"> | <img src="docs/screenshots/08-problems.png" width="220" alt="Problems panel with lint errors"> |
+| **Live Preview (auto-reload, CSS hot-swap, console)** | **Structure (functions/classes, jump to line)** | **Problems (lint errors/warnings, tap to jump)** |
+
+| Bottom Bar | Run Dropdown | Recent |
+|:--:|:--:|:--:|
+| <img src="docs/screenshots/03-files.png" width="220" alt="Bottom bar with 6 sheets"> | <img src="docs/screenshots/07-output.png" width="220" alt="Run dropdown with browser option"> | <img src="docs/screenshots/04-recent.png" width="220" alt="Recent files panel"> |
+| **Bottom Bar (6 sheets)** | **Run Dropdown (app/file/browser)** | **Recent Files** |
+
 ---
 
 ## About this app
@@ -51,9 +61,14 @@ Pocket Code is made for editing real projects on Android. It does not bundle a c
 - **Project templates** — Create a project from the drawer: HTML website, Node.js, TypeScript, Python, PHP, Java with Maven (`pom.xml`, `src/main/java`, JUnit test), Java Swing GUI with form designer, Kotlin with Gradle, C, C++, C#, Rust with Cargo, Go, SQL, Markdown, JSON, YAML, XML and plain text. Every project also gets a README with its build/run commands.
 - **Swing GUI designer** — WindowBuilder-style drag-and-drop designer for Java Swing. Add labels, buttons, text fields, lists, sliders, panels and more, drag or resize with alignment guides, edit properties, wire declarative button/field/list/slider actions, then try the form in an interactive in-app Preview. The form model (`<Name>.form.json`) is the source of truth and generates a standard, dependency-free `<Name>.java` with a `main` method.
 - **Find your way fast** — Go to file, Go to line, Search Everywhere command palette, Find in file, and Find & Replace across the whole project with match case and Replace all.
-- **Run and preview** — Run JavaScript files in a built-in Run panel, preview HTML pages directly in the app, and play Swing forms in the interactive form Preview.
+- **Live Preview (VS Code Live Server style)** — Auto-reload on save (800 ms), CSS hot-swap without full reload, JavaScript console capture (log/error/warn) in preview panel. Floating Run button with dropdown: Run app, Run current file, Open in browser.
+- **Real-time linting (20+ languages)** — Error/warning/info squiggles while typing for JavaScript/TypeScript, Python, Java, C/C++, C#, Rust, Go, PHP, Kotlin, HTML, CSS, JSON, SQL, Markdown, YAML, XML. Tap a problem in the Problems panel to jump to the line.
+- **Structure panel** — Functions, classes, methods extracted from the syntax tree (CodeMirror's syntax tree). Tap to jump to definition.
+- **Problems panel** — All lint diagnostics aggregated: errors, warnings, info. Tap to jump to the offending line.
+- **Recent files panel** — Quick access to recently edited files from the welcome screen or bottom bar.
+- **Run and preview** — Run JavaScript files in a built-in Run panel, preview HTML pages directly in the app (or open in external browser), and play Swing forms in the interactive form Preview.
 - **Coding helpers** — Code folding, bracket matching, auto-close brackets, inline suggestions for half-typed code, and IntelliJ/Eclipse-style abbreviations (`sout`, `psvm`, `fori`, `clg`, `ifmain`, …). The ⚡ key opens shortcuts for the active language.
-- **Phones and tablets** — Slide-out project drawer on phones; fixed tool window rail and side panel from 720 px; large-text mode, visible focus and screen-reader labels throughout.
+- **Phones and tablets** — Bottom bar with 6 sheets (Files, Recent, Search, Structure, Output, Problems) on phones; fixed tool window rail and side panel from 720 px; large-text mode, visible focus and screen-reader labels throughout.
 - **Hardware keyboards** — Ctrl+S, Ctrl+P, Ctrl+Shift+P, Ctrl+F, Ctrl+Shift+F/H, Ctrl+B, Ctrl+W, Ctrl+G, Ctrl+/, Alt+Up/Down to move a line, Shift+Alt+Down to duplicate it.
 - **No accounts, no telemetry** — No sign-up, no analytics, no ads. Files are never uploaded anywhere; anything leaving the app is only what you explicitly share or export.
 
@@ -140,6 +155,30 @@ Half-typed code (e.g. `for (`, `def add(a, b`, `fn main(`, `<div>`, `SELECT *`) 
 ### Shortcuts (abbreviations)
 Type an abbreviation (`sout`, `psvm`, `fori`, `clg`, `ifmain`, `cw`, `iferr`, `div.card`...) and the full code shows as a faded suggestion. Tap it or press Tab to accept. Eclipse and IntelliJ names both work (`sysout` and `sout`). Open the full list for the current file type from the drawer ("Shortcuts…") or the ⚡ key above the keyboard, and tap any entry to insert it. All shortcuts live in `src/snip.mjs`.
 
+### New Mobile UI (v1.14+)
+
+Pocket Code 1.14 introduces a completely redesigned mobile interface:
+
+**Header** — Project badge, name with switcher arrow, "Saved · language" status, problems count, overflow menu (⋯).
+
+**Tabs** — Rounded (14px), file-type color badge, accent underline on active tab, close button.
+
+**Bottom Bar (phones)** — 6 sheets: Files, Recent, Search, Structure, Output, Problems. Tap to open, swipe down/back/tap-outside to close.
+
+**Floating Run Button** — Gradient background, dropdown menu: Run app, Run current file, Open in browser.
+
+**Live Preview** — Auto-reload on save (800 ms), CSS hot-swap without full reload, console capture (log/error/warn) in preview panel.
+
+**Sheets** — All panels (Files, Recent, Search, Structure, Output, Problems) open as bottom sheets with drag handle, 28px top radius, swipe down/back/tap-outside to close.
+
+**Run Button Dropdown** — For HTML files: Run app, Run current file, Open in browser. Tap the run button arrow to choose.
+
+**Keyboard Handling** — Bottom bar and Run button auto-hide when keyboard opens; symbol key bar appears above keyboard.
+
+**Project Switcher** — Tap project name in header to see recent folders, create new project.
+
+**Settings** — "Open HTML in browser" toggle in Editor Settings.
+
 </details>
 
 <details>
@@ -161,11 +200,14 @@ The script (`scripts/release.mjs`) updates `package.json`, `package-lock.json`, 
 3. `npx cap open android`, then Run.
 
 ### Where things live
-- `src/app.js`: editor and app logic (CodeMirror 6). After editing run `npm run sync`.
+- `src/app.js`: editor and app logic (CodeMirror 6), header/tabs/bottom bar/sheets/run logic. After editing run `npm run sync`.
+- `src/lint.mjs`: linters for 20+ languages (JS/TS, Python, Java, C/C++, C#, Rust, Go, PHP, Kotlin, HTML, CSS, JSON, SQL, MD, YAML, XML).
 - `src/templates.js`: the project templates and their READMEs.
 - `src/swing.js`, `src/swing-render.js`, `src/designer.js`: Swing form model, Java code generator, component renderer and the designer/preview UI.
+- `src/converter.mjs`: Java Swing importer (.java → .form.json).
 - `src/folder.js`: Capacitor bridge to the native Storage Access Framework plugin.
-- `www/index.html`: layout, themes and inline icon sprite.
+- `src/snip.mjs`, `src/sug.mjs`: abbreviations and inline suggestions.
+- `www/index.html`: layout, themes, inline icon sprite, HTML structure for header/tabs/bottom bar/sheets.
 - `docs/`: store-style screenshots and listing copy (`docs/STORE_LISTING.md`).
 - The app starts with no files and no built-in samples. Open a folder to start; files are saved as real files in that folder. Use "Import files" to bring files in and "Share current file" to send one out.
 
