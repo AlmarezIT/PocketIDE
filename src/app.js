@@ -30,6 +30,7 @@ import {Folder} from './folder.js';
 import {TEMPLATES,templateFiles,suggestName} from './templates.js';
 import {isFormFile,newForm,serializeForm,generateJava,javaPathFor,classNameFromFormPath} from './swing.js';
 import {createDesigner} from './designer.js';
+import { convertJavaToForm } from './converter.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
@@ -968,6 +969,43 @@ $('#iz').onchange=async e=>{
     await loadKids('');
     tree();toast('Imported zip');
   }catch(err){toast('Import failed')}
+};
+
+// ---- Swing (.java) importer ----
+$('#iswb').onclick=()=>$('#isw').click();
+$('#isw').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  if(V.mode!=='folder'){toast('Open a folder first');return}
+  let imported=0,skipped=0,comps=0,acts=0;
+  for(const f of files){
+    try{
+      const javaText=await f.text();
+      const cls=base(f.name).replace(/\.java$/i,'')||'Main';
+      const res=convertJavaToForm(javaText,cls);
+      if(!res.ok){skipped++;continue}
+      const jsonText=serializeForm(res.form,res.form.className);
+      const fname=cls+'.form.json';
+      const path=npath('',fname);
+      if(V.nodes[path]){skipped++;continue}
+      const r=await Folder.create({parentId:V.nodes[''].id,name:fname,dir:false});
+      addNode('',r);
+      S.files[path]=jsonText;V.dirty.delete(path);
+      await F.write(path,jsonText);
+      // Generate the .java file too
+      try{await saveSwingModel(res.form,path)}catch(e){}
+      imported++;
+      comps+=res.report.componentsImported;
+      acts+=res.report.actionsImported;
+      if(res.report.actionsSkipped)skipped+=res.report.actionsSkipped;
+    }catch(err){skipped++}
+  }
+  invalidateIndex();try{await refresh('')}catch(e){}
+  tree();
+  if(imported){
+    toast(imported+' file'+(imported!==1?'s':'')+' imported · '+comps+' components, '+acts+' actions'+(skipped?' · '+skipped+' skipped':''));
+  }else{
+    toast('No files imported');
+  }
 };
 
 // ---- external changes ----
