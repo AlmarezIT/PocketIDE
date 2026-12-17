@@ -59,11 +59,9 @@ Pocket Code is made for editing real projects on Android. It does not bundle a c
 
 ## Download
 
-Pocket Code is not on Google Play yet. The latest debug APK is built by GitHub Actions on every push.
+Pocket Code is not on Google Play yet. [**Download the latest APK**](https://github.com/AlmarezIT/PocketIDE/releases/latest) from GitHub Releases and install it on an Android 5.1+ device (you may need to allow installs from unknown sources).
 
-1. Open the [Build APK workflow runs](https://github.com/AlmarezIT/PocketIDE/actions/workflows/build-apk.yml).
-2. Pick the newest successful run and download the `pocket-code-apk` artifact.
-3. Unzip it and install `app-debug.apk` on an Android 5.1+ device (you may need to allow installs from unknown sources).
+Every push to `main` automatically bumps the version, builds `pocket-code-v<version>.apk`, commits the updated version files and README, and publishes a GitHub Release with the APK and generated release notes. Older builds and per-commit artifacts are available under the [Build & Release APK workflow](https://github.com/AlmarezIT/PocketIDE/actions/workflows/build-apk.yml).
 
 Current version: **1.10.0** (versionCode 11) · APK ~4.1 MB · Android 5.1–14+.
 
@@ -148,9 +146,14 @@ Type an abbreviation (`sout`, `psvm`, `fori`, `clg`, `ifmain`, `cw`, `iferr`, `d
 <summary><b>Build from source and project internals</b></summary>
 
 ### Get the APK (no Android Studio needed)
-1. Push this folder to a new GitHub repo.
-2. Actions tab > "Build APK" (also runs on every push).
-3. Download the `pocket-code-apk` artifact, unzip, install `app-debug.apk`.
+1. Push this folder to a new GitHub repo and enable Actions (workflow write permissions are needed so the release job can commit the version bump).
+2. Actions tab > "Build & Release APK" (also runs on every push to `main`).
+3. Download the APK from the latest GitHub Release, or grab `pocket-code-apk` from the workflow run artifacts.
+
+### Automated releases and versioning
+The release workflow bumps the patch version by default on every push to `main`. Start a commit subject with `feat:` (or `minor:`) for a minor bump, `major:` or include `BREAKING CHANGE` for a major bump, or run the workflow manually and choose the bump type.
+
+The script (`scripts/release.mjs`) updates `package.json`, `package-lock.json`, `android/app/build.gradle` (`versionName` and `versionCode`), and the version/APK-size badges in `README.md`. It then commits the bump with `[skip ci]`, tags `v<version>`, and creates the GitHub Release with the APK attached and release notes generated from the commits since the previous tag.
 
 ### Build in Android Studio
 1. `npm install`
