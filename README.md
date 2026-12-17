@@ -33,15 +33,12 @@
 | <img src="docs/screenshots/04-new-project.png" width="220" alt="New project template picker"> | <img src="docs/screenshots/05-find-in-files.png" width="220" alt="Find in files results"> | <img src="docs/screenshots/06-tablet.png" width="220" alt="Tablet layout with tool window rail"> |
 | **18 languages, ready-made projects** | **Search and replace across the folder** | **Tool window rail from 720 px** |
 
-| Live Preview | Structure | Problems |
+| Find in files | Problems | Output |
 |:--:|:--:|:--:|
-| <img src="docs/screenshots/01-editor-dark.png" width="220" alt="Live Preview with auto-reload"> | <img src="docs/screenshots/06-structure.png" width="220" alt="Structure panel with functions/classes"> | <img src="docs/screenshots/08-problems.png" width="220" alt="Problems panel with lint errors"> |
-| **Live Preview (auto-reload, CSS hot-swap, console)** | **Structure (functions/classes, jump to line)** | **Problems (lint errors/warnings, tap to jump)** |
+| <img src="docs/screenshots/05-find-in-files.png" width="220" alt="Find in files results"> | <img src="docs/screenshots/08-problems.png" width="220" alt="Problems panel"> | <img src="docs/screenshots/07-output.png" width="220" alt="Run output panel"> |
+| **Find & replace across project** | **Problems panel (lint errors)** | **Run output / console** |
 
-| Bottom Bar | Run Dropdown | Recent |
-|:--:|:--:|:--:|
-| <img src="docs/screenshots/03-files.png" width="220" alt="Bottom bar with 6 sheets"> | <img src="docs/screenshots/07-output.png" width="220" alt="Run dropdown with browser option"> | <img src="docs/screenshots/04-recent.png" width="220" alt="Recent files panel"> |
-| **Bottom Bar (6 sheets)** | **Run Dropdown (app/file/browser)** | **Recent Files** |
+> **Note:** Screenshots above show v1.13 UI. New v1.14+ UI (bottom bar, live preview, run dropdown, sheets) screenshots coming soon.
 
 ---
 
