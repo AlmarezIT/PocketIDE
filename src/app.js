@@ -6,6 +6,7 @@ import {defaultKeymap,history,historyKeymap,undo,redo,indentWithTab,toggleCommen
 import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,codeFolding} from '@codemirror/language';
 import {closeBrackets,closeBracketsKeymap,autocompletion,completionKeymap} from '@codemirror/autocomplete';
 import {search,highlightSelectionMatches,setSearchQuery,SearchQuery,findNext,findPrevious,replaceNext,replaceAll,getSearchQuery} from '@codemirror/search';
+import {lint, linter} from '@codemirror/lint';
 import {tags as t} from '@lezer/highlight';
 import {javascript} from '@codemirror/lang-javascript';
 import {python} from '@codemirror/lang-python';
@@ -31,6 +32,7 @@ import {TEMPLATES,templateFiles,suggestName} from './templates.js';
 import {isFormFile,newForm,serializeForm,generateJava,javaPathFor,classNameFromFormPath} from './swing.js';
 import {createDesigner} from './designer.js';
 import { convertJavaToForm } from './converter.mjs';
+import { getLinter } from './lint.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
@@ -180,7 +182,7 @@ function readPref(){try{return JSON.parse(localStorage.getItem('pc3'))||{}}catch
 // ---- editor settings ----
 // Stored separately from the workspace pref so a settings change never touches it.
 const EK='pc4';
-const ED={font:14,tab:2,wrap:false,gut:true,big:false};
+const ED={font:14,tab:2,wrap:false,gut:true,big:false,openInBrowser:false};
 try{Object.assign(ED,JSON.parse(localStorage.getItem(EK))||{})}catch(e){}
 const saveED=()=>{try{localStorage.setItem(EK,JSON.stringify(ED))}catch(e){}};
 
@@ -275,7 +277,7 @@ const keyF=Prec.highest(keymap.of([
   {key:'Tab',run:accept}
 ]));
 const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '+base(n)}),highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
- keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
+ linter(getLinter(kind(n))),keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
@@ -1338,6 +1340,7 @@ function syncSettings(){
   $('#sw').checked=ED.wrap;
   $('#sn').checked=ED.gut;
   $('#slt').checked=!!ED.big;
+  $('#sob').checked=!!ED.openInBrowser;
 }
 function openSettings(){drawer(0);syncSettings();$('#es').hidden=false}
 $('#edb').onclick=openSettings;$('#ex').onclick=()=>{$('#es').hidden=true};
@@ -1347,6 +1350,7 @@ $('#fplus').onclick=()=>{ED.font=Math.min(24,ED.font+1);applyED()};
 $('#sw').onchange=()=>{ED.wrap=$('#sw').checked;applyED()};
 $('#sn').onchange=()=>{ED.gut=$('#sn').checked;applyED()};
 $('#slt').onchange=()=>{ED.big=$('#slt').checked;applyED()};
+$('#sob').onchange=()=>{ED.openInBrowser=$('#sob').checked;saveED();applyED()};
 
 // ---- workspace index, quick open, find in files ----
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
@@ -1872,6 +1876,12 @@ function run(){
     // Try live preview first; fall back to regular run if user stops it
     if(!LivePreview.isLive() || LivePreview.toggle(n)) return;
     // If live preview was stopped, fall through to regular run
+    // Check if user wants to open in external browser
+    const useBrowser = localStorage.getItem('pc_open_html_in_browser') === 'true';
+    if (useBrowser) {
+      openInBrowser(n);
+      return;
+    }
     const h=code
       .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
       .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
@@ -1879,6 +1889,20 @@ function run(){
   }else if(k==='form')ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
   else if(k==='java')ro.textContent='This Java file has no Swing form yet. Tap Design UI in the toolbar to build one, or compile and run it with javac or Maven on a PC.';
   else ro.textContent='Run works with .js, .html and Swing forms.';
+}
+function openInBrowser(filePath) {
+  const code = S.files[filePath] || docText(filePath);
+  const html = code
+    .replace(/<link[^>]*href="([^"]+)"[^>]*>/g, (m, p) => { const s = refFile(p, filePath); return s !== null ? '<style>' + s + '</style>' : m; })
+    .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (m, p) => { const s = refFile(p, filePath); return s !== null ? '<script>' + s + '<\/script>' : m; });
+  try {
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    toast('Opening in browser...');
+  } catch (e) {
+    toast('Could not open in browser');
+  }
 }
 $('#runb').onclick=run;$('#rx').onclick=()=>{$('#rn').hidden=true};
 
