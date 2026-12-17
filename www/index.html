@@ -9,10 +9,15 @@
 <meta name="claude:search" content="Pocket Code is a mobile code editor that works like VS Code but looks like a JetBrains IDE. It has a project file drawer, tabs, line numbers, syntax highlighting, find, a symbol key bar above the keyboard, and a Run panel for JavaScript and HTML. Dark and light themes. Similar to WebStorm, Fleet or Acode.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" type="image/png" href="logo.png">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0}
 /* IntelliJ IDEA New UI palette: Darcula and IntelliJ Light. */
+/* Locally hosted fonts (see docs/STORE_LISTING.md release checklist). */
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url('./fonts/Inter-Regular.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url('./fonts/Inter-Medium.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url('./fonts/Inter-SemiBold.ttf') format('truetype')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url('./fonts/JetBrainsMono-Regular.ttf') format('truetype')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500;font-display:swap;src:url('./fonts/JetBrainsMono-Medium.ttf') format('truetype')}
 :root{--bg:#fff;--pn:#F7F8FA;--pn2:#EBECF0;--ln:#DFE1E5;--ln2:#C9CCD3;--fg:#1E1F22;--dm:#6C707E;--ac:#3574F0;--sel:#D4E2FF;--esel:#B4D7FF;--cl:#F2F6FE;--gu:#6C707E;--kw:#0033B3;--st:#067D17;--nu:#1750EB;--co:#8C8C8C;--fn:#00627A;--tg:#0033B3;--pr:#871094;--danger:#DB3B4B;--ok:#369650;--run:#59A869;--shadow:0 6px 22px rgba(0,0,0,.18);color-scheme:light;
 --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;--ui:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--sbh:22px;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}

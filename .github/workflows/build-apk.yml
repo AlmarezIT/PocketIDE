@@ -57,21 +57,31 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
+      - name: Set up release signing
+        run: |
+          if [ -n "${{ secrets.RELEASE_STORE_FILE_B64 }}" ]; then
+            echo "${{ secrets.RELEASE_STORE_FILE_B64 }}" | base64 -d > android/app/release-keystore.jks
+          fi
       - run: chmod +x android/gradlew
-      - run: cd android && ./gradlew assembleDebug
-      - name: Package APK
-        id: apk
+      - run: cd android && ./gradlew bundleRelease
+        env:
+          RELEASE_STORE_FILE: release-keystore.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      - name: Package AAB
+        id: aab
         run: |
           mkdir -p dist
           VERSION="${{ steps.bump.outputs.version }}"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/pocket-code-v${VERSION}.apk"
-          node scripts/release.mjs finalize "dist/pocket-code-v${VERSION}.apk"
-          node scripts/release.mjs notes "$VERSION" "${{ steps.bump.outputs.code }}" "dist/pocket-code-v${VERSION}.apk" dist/release-notes.md
+          cp android/app/build/outputs/bundle/release/app-release.aab "dist/pocket-code-v${VERSION}.aab"
+          node scripts/release.mjs finalize "dist/pocket-code-v${VERSION}.aab"
+          node scripts/release.mjs notes "$VERSION" "${{ steps.bump.outputs.code }}" "dist/pocket-code-v${VERSION}.aab" dist/release-notes.md
           ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
-          name: pocket-code-apk
-          path: dist/*.apk
+          name: pocket-code-aab
+          path: dist/*.aab
       - name: Commit version bump
         run: |
           git add package.json package-lock.json android/app/build.gradle README.md
@@ -88,12 +98,12 @@ jobs:
         run: |
           VERSION="${{ steps.bump.outputs.version }}"
           TAG="v${VERSION}"
-          APK="dist/pocket-code-v${VERSION}.apk"
+          AAB="dist/pocket-code-v${VERSION}.aab"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$AAB" --clobber
             gh release edit "$TAG" --title "Pocket Code ${TAG}" --notes-file dist/release-notes.md
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$AAB" \
               --title "Pocket Code ${TAG}" \
               --notes-file dist/release-notes.md \
               --target "$(git rev-parse HEAD)"

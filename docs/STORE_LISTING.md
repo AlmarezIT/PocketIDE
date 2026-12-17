@@ -88,10 +88,16 @@ Two things to verify before you submit:
 1. **Fonts:** the WebView loads Inter and JetBrains Mono from `fonts.googleapis.com` (`www/index.html`). That is an outbound request that includes the user's IP address. Either mention it in the privacy policy, or bundle the font files locally in `www/` so the app makes no network requests on its own.
 2. **Internet permission:** declared for the WebView and for HTML/JS previews. Mention in the privacy policy that previews can load remote resources.
 
-## Release checklist (not done yet)
+## Privacy policy
 
-- [ ] Create a release keystore and build a signed **AAB** (the CI artifact is a debug APK, meant for sideloading only).
-- [ ] Bump `targetSdkVersion` in `android/variables.gradle` to the current Play requirement for new apps (target is currently 34 / Android 14).
-- [ ] Publish a privacy policy URL (required for every Play listing) and add it here and in the Play Console.
-- [ ] Complete the Data safety form, content rating questionnaire, and app access declaration.
-- [ ] (Optional) Self-host Inter and JetBrains Mono under `www/fonts/` and remove the Google Fonts `<link>`.
+**URL:** https://almarezit.github.io/PocketIDE/privacy.html (hosted via GitHub Pages; source at `docs/PRIVACY.md`)
+
+Add this URL to the Play Console listing and to the app's in-app "About" / settings before submitting.
+
+## Release checklist
+
+- [x] Create a release keystore (`android/app/release-keystore.jks`, gitignored) and configure release signing in `android/app/build.gradle`. CI now builds a signed release **AAB** via `build-apk.yml` — provide `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (and optionally `RELEASE_STORE_FILE_B64`) as GitHub secrets.
+- [x] Bump `targetSdkVersion` (and `compileSdkVersion`) to **35 / Android 15** in `android/variables.gradle`.
+- [x] Publish a privacy policy (`docs/PRIVACY.md`, URL above) and add it to the Play Console listing.
+- [ ] Complete the Data safety form, content rating questionnaire, and app access declaration in Play Console. (Draft answers are in `docs/PRIVACY.md`.)
+- [ ] (Optional) Self-host Inter and JetBrains Mono under `www/fonts/` and remove the Google Fonts `<link>` in `www/index.html` so the app makes no network requests on its own.
