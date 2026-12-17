@@ -2386,7 +2386,7 @@ $('#runBtnMain').onclick = () => {
   $('#runDropdown').classList.toggle('show', runDropdownOpen);
 };
 
-$('#runDropdown button').forEach(btn=>{
+document.querySelectorAll('#runDropdown button').forEach(btn=>{
   btn.onclick = () => {
     runDropdownOpen = false;
     $('#runDropdown').classList.remove('show');
@@ -2440,7 +2440,7 @@ function initEventListeners(){
   };
 
   // Run dropdown buttons
-  $('#runDropdown button').forEach(btn=>{
+  document.querySelectorAll('#runDropdown button').forEach(btn=>{
     btn.onclick = () => {
       runDropdownOpen = false;
       $('#runDropdown').classList.remove('show');
@@ -2469,7 +2469,7 @@ function initEventListeners(){
   });
 
   // Bottom bar items
-  $('#bottomBar .bottom-bar-item').forEach(btn=>{
+  document.querySelectorAll('#bottomBar .bottom-bar-item').forEach(btn=>{
     btn.onclick = () => switchSheet(btn.dataset.sheet);
   });
 }
