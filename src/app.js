@@ -2426,13 +2426,17 @@ $('#hdrRun').onclick = () => {
 // Initialize bottom bar visibility on mobile
 function updateBottomBarVisibility(){
   const isMobile = window.matchMedia('(max-width: 719px)').matches;
-  $('#bottomBar').hidden = !isMobile;
-  $('#runBtnFloat').hidden = !isMobile || !S.active || kind(S.active) !== 'html';
-  $('#runb').hidden = isMobile;
-  $('#keys').hidden = isMobile;
-  if(isMobile){
+  const bottomBar = $('#bottomBar');
+  const runBtnFloat = $('#runBtnFloat');
+  if(bottomBar) bottomBar.hidden = !isMobile;
+  if(runBtnFloat) runBtnFloat.hidden = !isMobile || !S.active || kind(S.active) !== 'html';
+  if($('#runb')) $('#runb').hidden = isMobile;
+  if($('#keys')) $('#keys').hidden = isMobile;
+  if(isMobile && $('#runBtnMain')){
     $('#runBtnMain').textContent = S.active ? 'Run ' + base(S.active) : 'Run';
   }
+  // Force reflow to ensure visibility updates
+  if(bottomBar && !bottomBar.hidden) bottomBar.style.display = 'flex';
 }
 
 window.addEventListener('resize', updateBottomBarVisibility);
