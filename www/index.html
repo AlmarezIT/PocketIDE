@@ -156,6 +156,10 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .tin input{flex:1;min-width:0;height:34px;padding:0 10px;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:var(--radius-sm);font:13px var(--mono)}
 .tin button{height:34px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:12px;flex:none}
 @media (max-width:719px){.tin input,.tin button{height:44px}.tin input{font-size:16px}}
+/* ---- Key bar (shown when keyboard active) ---- */
+.keys{display:none}
+body.kbd-open .keys{display:flex}
+@media (max-width:719px){.tin input,.tin button{height:44px}.tin input{font-size:16px}}
 /* ---- Terminal settings panel ---- */
 .tset{background:var(--pn);border-top:1px solid var(--ln);flex:none}
 .tset-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:var(--pn2);border-bottom:1px solid var(--ln)}
@@ -1100,7 +1104,10 @@ input.swrange:disabled{cursor:default}
   </div>
   <iframe id="rf" sandbox="allow-scripts" title="HTML preview" hidden></iframe>
 </section>
-<div class="keys" id="keys" role="toolbar" aria-label="Symbol keys"></div>
+<div class="keys" id="keys" role="toolbar" aria-label="Symbol keys">
+    <button id="key-tab" type="button">Tab</button>
+    <button id="key-thunder" type="button">⚡</button>
+</div>
 <footer class="sb" aria-label="Status">
   <div class="sbl">
     <span class="sbi" id="sbfolder"><svg aria-hidden="true"><use href="#i-folder"/></svg><span id="sbfn">No folder</span></span>
