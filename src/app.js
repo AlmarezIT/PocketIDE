@@ -480,6 +480,7 @@ const keyF=Prec.highest(keymap.of([
     if(view){
       const emmet=view.plugin(emmetExpand);
       if(emmet&&emmet.expandAtCursor())return true;
+      view.execCommand('autocomplete');
     }
     return true;
   }}
