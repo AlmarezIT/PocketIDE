@@ -982,6 +982,8 @@ function load(){
   }
   cur=S.active;
   const formMode=cur!=null&&isFormFile(cur)&&!rawForms.has(cur);
+  // Ensure editor div is shown and welcome screen hidden when a folder is open
+  const emp=$('#emp');if(emp)emp.hidden=V.mode==='folder';
   if(formMode){
     $('#ed').hidden=true;
     $('#designer').hidden=false;
@@ -994,6 +996,7 @@ function load(){
       if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
       view.setState(cache[cur]);
       view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
+      view.focus();
     }else view.setState(empty());
   }
   tabs();tree();status();renderKeys();renderRecent();savePref();syncDesignerStatus();
@@ -1200,12 +1203,22 @@ async function toggleDir(path){
 }
 
 async function openF(path){
+  if(!path)return;
   const n=V.nodes[path];
   if(n&&n.dir){toggleDir(path);return}
-  try{if(!(path in S.files))S.files[path]=await F.read(path)}
-  catch(e){toast('Could not open '+base(path));return}
+  try{
+    if(!(path in S.files)){
+      const data=await F.read(path);
+      S.files[path]=data;
+    }
+  }catch(e){
+    console.error('openF read error:',e);
+    toast('Could not open '+base(path));
+    return;
+  }
   if(!S.open.includes(path))S.open.push(path);
-  S.active=path;dl=null;load();
+  S.active=path;dl=null;
+  try{load()}catch(e){console.error('load error:',e);toast('Could not display '+base(path));}
 }
 function closeF(n){
   if(n!==S.active&&V.dirty.has(n))wr(n);
