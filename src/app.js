@@ -35,6 +35,9 @@ import { convertJavaToForm } from './converter.mjs';
 import { getLinter, lintText } from './lint.mjs';
 import { getLanguage, languageForPath, languageForExtension, allLanguages, isRunnable, hasLint, hasFormat, languageIcon } from './languages.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
+import { marked } from 'marked';
+import {transform as sucraseTransform} from 'sucrase';
+import {createTerminal} from './terminal.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
@@ -2342,6 +2345,7 @@ function sqlwsClose(){
   $('#sqlws').hidden=true;
 }
 on('#sqltb','click',sqlwsOpen);
+on('#mdprevtb','click',mdprevOpen);
 on('#sqlwstx','click',sqlwsClose);
 
 // SQL Workspace tabs
@@ -2573,7 +2577,102 @@ function sqlwsExportCSV(){
   }
 }
 
-// ---- workspace index, quick open, find in files ----
+// ---- Markdown Preview (Phase 3: Web Development) ----
+let mdprevEditor=null;
+let mdprevSplit=false;
+
+function mdprevOpen(){
+  if(S.active&&kind(S.active)!=='md'&&kind(S.active)!=='markdown'){
+    toast('Open a Markdown file first');
+    return;
+  }
+  $('#mdprev').hidden=false;
+  if(!mdprevEditor){
+    const host=$('#mdprev-editor-host');
+    mdprevEditor=CodeMirror({
+      parent:host,
+      extensions:[
+        markdown(),
+        EditorView.lineWrapping,
+        EditorView.theme({'.cm-content':{fontSize:'14px',fontFamily:'var(--mono)'}}),
+        EditorState.tabSize.of(2),
+        history(),
+        indentOnInput(),
+        bracketMatching(),
+        closeBrackets(),
+        autocompletion(),
+        closeBracketsKeymap,
+        EditorState.readOnly.of(false),
+      ]
+    });
+    if(S.active&&kind(S.active)==='md'){
+      mdprevEditor.setState(mdprevEditor.state.update({changes:{from:0,insert:docText(S.active)}}).state);
+    }
+    mdprevEditor.on('change',mdprevDebouncedUpdate);
+  }else if(S.active){
+    mdprevEditor.setState(mdprevEditor.state.update({changes:{from:0,insert:docText(S.active)}}).state);
+  }
+  mdprevUpdatePreview();
+  mdprevSplit=false;
+  $('#mdprev-layout').style.flexDirection='column';
+  $('#mdprev-split').textContent='Split View';
+}
+function mdprevClose(){
+  $('#mdprev').hidden=true;
+}
+on('#mdprev-close','click',mdprevClose);
+
+// Debounced preview update
+let mdprevUpdateTimer=null;
+function mdprevDebouncedUpdate(){
+  clearTimeout(mdprevUpdateTimer);
+  mdprevUpdateTimer=setTimeout(mdprevUpdatePreview,200);
+}
+function mdprevUpdatePreview(){
+  if(!mdprevEditor)return;
+  const md=mdprevEditor.state.doc.toString();
+  const html=marked.parse(md,{breaks:true,gfm:true});
+  $('#mdprev-preview-host').innerHTML=html;
+  // Sync scroll if in split view
+  if(mdprevSplit){
+    // Could add scroll sync here
+  }
+}
+function mdprevToggleSplit(){
+  mdprevSplit=!mdprevSplit;
+  const layout=$('#mdprev-layout');
+  if(mdprevSplit){
+    layout.style.flexDirection='row';
+    $('#mdprev-split').textContent='Unsplit';
+  }else{
+    layout.style.flexDirection='column';
+    $('#mdprev-split').textContent='Split View';
+  }
+}
+on('#mdprev-split','click',mdprevToggleSplit);
+on('#mdprev-close','click',mdprevClose);
+on('#mdprev-export-html','click',()=>{
+  if(!mdprevEditor){toast('Open a Markdown file first');return}
+  const md=mdprevEditor.state.doc.toString();
+  const html=marked.parse(mdprevEditor.state.doc.toString(),{breaks:true,gfm:true});
+  const fullHtml='<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Preview</title>\n<style>body{font-family:system-ui, sans-serif;line-height:1.6;max-width:800px;margin:2rem auto;padding:1rem} pre{background:#1e1e1e;color:#d4d4d4;padding:1em;border-radius:6px} code{background:#eee;padding:0.2em 0.4em;border-radius:3px} pre code{background:transparent} blockquote{border-left:4px solid #3574f0;padding-left:1em;color:#666} img{max-width:100%} table{border-collapse:collapse;width:100%} th,td{border:1px solid #ddd;padding:0.5em 1em} th{background:#f0f1f4}</style>\n</head>\n<body>\n'+html+'\n</body>\n</html>';
+  const blob=new Blob([fullHtml],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='preview-'+Date.now()+'.html';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('HTML exported');
+});
+on('#mdprev-copy-html','click',()=>{
+  if(!mdprevEditor){toast('Open a Markdown file first');return}
+  const html=marked.parse(mdprevEditor.state.doc.toString(),{breaks:true,gfm:true});
+  navigator.clipboard.writeText(html).then(()=>toast('HTML copied to clipboard')).catch(()=>toast('Copy failed'));
+});
+on('#mdprev-export-pdf','click',()=>{
+  toast('PDF export not implemented (use browser print to PDF)');
+});
+
+// Open Markdown Preview when MD file is active and user clicks toolbar
+// (Could add a button to header or use Ctrl+Shift+M)
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
 const MAX_FILES=4000,MAX_SEARCH=600*1024,MAX_HITS=1000;
 let qkAll=[],qkToken=0,ffToken=0,wsIndex=null,wsIndexAt=0;
@@ -3123,6 +3222,22 @@ async function processSaveQueue(){
   saveProcessing = false;
 }
 
+// ---- Terminal integration ----
+const Term=createTerminal({out:$('#ro'),row:$('#tin'),input:$('#ti'),send:$('#tsend'),stopBtn:$('#rstop')});
+const TERM_LANGS=['js','py','sql','lua'];
+// TypeScript and ES-module syntax (import/export) are converted to plain JS before running.
+function prepareJs(n,code){
+  const ext=(n||'').split('.').pop().toLowerCase();
+  const ts=['ts','tsx','mts','cts'].includes(ext);
+  const esm=/^\s*(import|export)\s/m.test(code);
+  if(!ts&&!esm)return code;
+  const transforms=[];
+  if(ts)transforms.push('typescript');
+  if(ext==='tsx')transforms.push('jsx');
+  transforms.push('imports');
+  return sucraseTransform(code,{transforms,disableESTransforms:true}).code;
+}
+
 async function run(){
   const n=S.active;if(!n)return;
   const k=kind(n),ro=$('#ro'),rf=$('#rf'),rn=$('#rn'),lp=$('#live-preview');
@@ -3156,6 +3271,7 @@ async function run(){
     LivePreview.start(n).catch(()=>{});
     return;
   }
+  if(!TERM_LANGS.includes(k))Term.stop();
   LivePreview.stop();
   if(lp)lp.hidden=true;
   if(rn)rn.hidden=false;
@@ -3163,16 +3279,14 @@ async function run(){
   if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
   if(ro)ro.hidden=false;
   if(k==='js'){
-    ro.textContent='Running…';
-    try{
-      const result = await runJSInSandbox(code, 10000);
-      ro.textContent=(result||'(no output)')+'\n\nProcess finished';
-    }catch(e){
-      ro.textContent='Error: '+e.message+'\n\nProcess finished';
-    }
+    let src;
+    try{src=prepareJs(n,code)}catch(e){Term.showError('SyntaxError: '+(e&&e.message?e.message:e));return}
+    Term.run('js',src);
+  }else if(k==='py'||k==='sql'||k==='lua'){
+    Term.run(k,code);
   }else if(k==='form')ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
   else if(k==='java')ro.textContent='This Java file has no Swing form yet. Tap Design UI in the toolbar to build one, or compile and run it with javac or Maven on a PC.';
-  else ro.textContent='Run works with .js, .html and Swing forms.';
+  else ro.textContent='Run works with .js, .ts, .py, .sql, .lua, .html and Swing forms.';
 }
 function runApp(){
   const n=S.active;if(!n)return;
@@ -3181,6 +3295,7 @@ function runApp(){
     LivePreview.start(n).catch(()=>{});
     return;
   }
+  Term.stop();
   run();
 }
 async function runFileCurrent(){
@@ -3200,6 +3315,7 @@ async function runFileCurrent(){
   if(rf){rf.hidden=false;rf.srcdoc=inlineRefs(fresh,n);}
 }
 function closeRunPanel(){
+  Term.stop();
   const rn=$('#rn');if(rn)rn.hidden=true;
   LivePreview.stop();
   if(activeSheet==='output')setActiveSheet(null);

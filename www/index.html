@@ -148,7 +148,43 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .rh button svg{width:14px;height:14px}
 #ro{flex:1;overflow:auto;padding:8px 12px;font:12.5px/18px var(--mono);white-space:pre-wrap}
 #rf{flex:1;border:0;background:#fff;width:100%}
-/* ---- key bar ---- */
+.tin{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--pn);border-top:1px solid var(--ln);flex:none}
+.tin input{flex:1;min-width:0;height:34px;padding:0 10px;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:var(--radius-sm);font:13px var(--mono)}
+.tin button{height:34px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:12px;flex:none}
+@media (max-width:719px){.tin input,.tin button{height:44px}.tin input{font-size:16px}}
+/* ---- SQL Workspace panel ---- */
+.sqltoolbar{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln);scrollbar-width:none}
+.sqltoolbar::-webkit-scrollbar{display:none}
+.sqltoolbar button{white-space:nowrap;height:34px;border-radius:6px;border:1px solid var(--ln);background:transparent;color:var(--dm);font-size:12px;padding:0 12px;cursor:pointer}
+.sqltoolbar button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.sqltoolbar button:active{background:var(--sel)}
+.sqlws-layout{display:flex;height:420px}
+.sqlws-editor{flex:1;display:flex;flex-direction:column;background:var(--edbg);border-right:1px solid var(--ln)}
+.sqlws-tabs{display:flex;gap:2px;padding:4px 8px;overflow-x:auto;background:var(--pn2);border-bottom:1px solid var(--ln)}
+.sqlws-tabs::-webkit-scrollbar{display:none}
+.sqlws-tab{white-space:nowrap;height:30px;border-radius:4px 4px 0 0;border:1px solid var(--ln);border-bottom:none;background:var(--pn);color:var(--dm);font-size:12px;padding:0 12px;cursor:pointer}
+.sqlws-tab.on{background:var(--edbg);border-bottom:1px solid var(--edbg);color:var(--fg)}
+.sqlws-editor-host{flex:1;overflow:hidden}
+.sqlws-sidebar{width:260px;background:var(--pn);border-left:1px solid var(--ln);display:flex;flex-direction:column}
+.sqlws-sbhead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.sqlws-sbhead button{background:transparent;border:none;color:var(--dm);cursor:pointer;font-size:14px}
+.sqlws-tables-list{flex:1;overflow-y:auto;font-size:12px}
+.sqlws-table-row{display:flex;align-items:center;gap:8px;padding:6px 12px;cursor:pointer;border-bottom:1px solid var(--ln2)}
+.sqlws-table-row:hover{background:var(--pn2)}
+.sqlws-table-row .tbl-icon{width:16px;height:16px;border-radius:3px;background:var(--ac);color:#fff;font-size:10px;display:grid;place-items:center;font-weight:600}
+.sqlws-table-row .tbl-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.sqlws-table-row .tbl-cols{font-size:10px;color:var(--dm)}
+.sqlws-results{display:flex;flex-direction:column;background:var(--pn)}
+.sqlws-results-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln)}
+.sqlws-results-head b{font-size:12px;color:var(--fg)}
+.sqlws-results-head span{font-size:11px;color:var(--dm)}
+.sqlws-results-grid{flex:1;overflow:auto}
+.sqlws-table{width:100%;border-collapse:collapse;font-size:12px}
+.sqlws-table th{background:var(--pn2);color:var(--fg);text-align:left;padding:6px 8px;border-bottom:1px solid var(--ln);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.sqlws-table td{padding:6px 8px;border-bottom:1px solid var(--ln2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.sqlws-table tr:nth-child(even){background:var(--pn2)}
+.sqlws-table tr:hover{background:var(--sel)}
+.sqlws-results-info{padding:6px 12px;background:var(--pn);border-top:1px solid var(--ln);font-size:11px;color:var(--dm)}
 .keys{display:flex;gap:4px;overflow-x:auto;padding:5px 6px;background:var(--pn);border-top:1px solid var(--ln);scrollbar-width:none;flex:none}
 .keys::-webkit-scrollbar{display:none}
 .keys button{flex:none;min-width:34px;height:30px;padding:0 9px;border-radius:4px;background:var(--bg);border:1px solid var(--ln);font:500 12.5px var(--mono)}
@@ -303,6 +339,29 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .sqlws-tables-list{flex:1;overflow-y:auto}
 .sqlws-table-item{cursor:pointer}
 .sqlws-results-head button:hover{background:var(--pn2);border-radius:4px}
+
+/* ---- Markdown Preview panel ---- */
+.mdprev-toolbar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.mdprev-toolbar button{height:30px;padding:0 11px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12px;cursor:pointer}
+.mdprev-toolbar button:hover{background:var(--pn2)}
+.mdprev-toolbar button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.mdprev-layout{display:flex;gap:8px;height:calc(100% - 50px);overflow:hidden}
+.mdprev-editor{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.mdprev-preview{flex:1;overflow:auto;border:1px solid var(--ln);border-radius:6px;background:#fff;padding:16px;color:#1a1d23}
+.mdprev-preview h1{font-size:2em;border-bottom:1px solid var(--ln);padding-bottom:0.3em;margin-top:1.5em}
+.mdprev-preview h2{font-size:1.5em;border-bottom:1px solid var(--ln);padding-bottom:0.3em;margin-top:1.5em}
+.mdprev-preview h3{font-size:1.25em;margin-top:1.2em}
+.mdprev-preview p{margin:1em 0;line-height:1.6}
+.mdprev-preview code{background:var(--pn);padding:0.2em 0.4em;border-radius:3px;font-family:var(--mono);font-size:0.9em}
+.mdprev-preview pre{background:#1e1e1e;color:#d4d4d4;padding:1em;border-radius:6px;overflow:auto;margin:1em 0}
+.mdprev-preview pre code{background:transparent;padding:0;font-family:var(--mono);font-size:0.85em}
+.mdprev-preview blockquote{border-left:4px solid var(--ac);padding-left:1em;color:var(--dm);margin:1em 0}
+.mdprev-preview ul,.mdprev-preview ol{margin:1em 0;padding-left:2em}
+.mdprev-preview img{max-width:100%;height:auto;border-radius:4px}
+.mdprev-preview table{border-collapse:collapse;width:100%;margin:1em 0}
+.mdprev-preview th,.mdprev-preview td{border:1px solid var(--ln);padding:0.5em 1em;text-align:left}
+.mdprev-preview th{background:var(--pn);font-weight:600}
+.mdprev-preview hr{border:none;border-top:1px solid var(--ln);margin:2em 0}
 .sbtn{height:30px;padding:0 11px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12.5px;flex:none}
 .qkrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--ln);cursor:pointer}
 .qkrow:active{background:var(--sel)}
@@ -826,6 +885,7 @@ input.swrange:disabled{cursor:default}
 <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="2.6"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17.5z"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></symbol>
@@ -987,7 +1047,7 @@ input.swrange:disabled{cursor:default}
   <div class="recent" id="recent" hidden><div id="recentList"></div></div>
 </div></main>
 <section class="rn" id="rn" aria-label="Run output" hidden>
-  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><span class="rhb"><button id="rstop" type="button" aria-label="Stop program" title="Stop" hidden><svg aria-hidden="true" style="fill:var(--danger);stroke:none"><use href="#i-stop"/></svg></button><button id="rx" aria-label="Close run panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></span></div>
   <div id="live-preview" hidden>
     <div class="lpbar">
       <span>Live Preview</span>
@@ -999,6 +1059,11 @@ input.swrange:disabled{cursor:default}
     <div id="live-console" hidden></div>
   </div>
   <pre id="ro"></pre>
+  <div class="tin" id="tin" hidden>
+    <span class="tpr" aria-hidden="true">&gt;</span>
+    <input id="ti" type="text" inputmode="text" enterkeyhint="send" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type here, then press Enter" aria-label="Program input">
+    <button id="tsend" type="button">Enter</button>
+  </div>
   <iframe id="rf" sandbox="allow-scripts" title="HTML preview" hidden></iframe>
 </section>
 <div class="keys" id="keys" role="toolbar" aria-label="Symbol keys"></div>
@@ -1112,6 +1177,20 @@ input.swrange:disabled{cursor:default}
     <div class="sqlws-results-head"><b>Results</b><span id="sqlws-results-count"></span><button id="sqlws-close-results">Close</button></div>
     <div class="sqlws-results-grid" id="sqlws-results-grid"></div>
     <div class="sqlws-results-info" id="sqlws-results-info"></div>
+  </div>
+</section>
+<!-- Markdown Preview panel -->
+<section class="sc" id="mdprev" role="dialog" aria-modal="true" aria-label="Markdown Preview" hidden>
+  <div class="rh"><span><b>Markdown Preview</b></span><button id="mdprev-close" aria-label="Close Markdown Preview"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="mdprev-toolbar">
+    <button id="mdprev-split" class="pri"><svg aria-hidden="true"><use href="#i-layout"/></svg>Split View</button>
+    <button id="mdprev-export-html">Export HTML</button>
+    <button id="mdprev-export-pdf">Export PDF</button>
+    <button id="mdprev-copy-html">Copy HTML</button>
+  </div>
+  <div class="mdprev-layout" id="mdprev-layout">
+    <div class="mdprev-editor" id="mdprev-editor-host"></div>
+    <div class="mdprev-preview" id="mdprev-preview-host"></div>
   </div>
 </section>
 <section class="sc" id="kb" role="dialog" aria-modal="true" aria-label="Key bar settings" hidden>
