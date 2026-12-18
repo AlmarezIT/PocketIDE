@@ -993,9 +993,20 @@ function load(){
     $('#designer').hidden=true;
     $('#ed').hidden=false;
     if(cur!=null&&S.files[cur]!==undefined){
-      if(!cache[cur])cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
+      if(!cache[cur]){
+        try{
+          cache[cur]=EditorState.create({doc:S.files[cur],extensions:ext(cur)});
+        }catch(e){
+          console.error('EditorState.create error for',cur,e);
+          cache[cur]=EditorState.create({doc:S.files[cur],extensions:[theme]});
+        }
+      }
       view.setState(cache[cur]);
-      view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
+      try{
+        view.dispatch({effects:[cfgC.reconfigure(cfgExt()),gutC.reconfigure(gutExt())]});
+      }catch(e){
+        console.error('EditorView.dispatch error',e);
+      }
       view.focus();
     }else view.setState(empty());
   }
