@@ -469,8 +469,59 @@ const keyF=Prec.highest(keymap.of([
   {key:'Shift-Alt-ArrowDown',run:copyLineDown},
   {key:'Tab',run:accept}
 ]));
+// ---- HTML auto-close tags (Phase 3: Web Development) ----
+// When typing ">" after an HTML opening tag, auto-insert the matching close tag.
+const VOID_TAGS=new Set(['br','img','input','meta','link','hr','area','base','col','embed','source','track','wbr']);
+const htmlAutoClose=ViewPlugin.fromClass(class{
+  constructor(view){this.view=view;}
+  update(u){
+    if(!u.docChanged)return;
+    const view=this.view;const state=view.state;
+    for(const tr of u.transactions){
+      for(const change of tr.changes){
+        const inserted=state.doc.sliceString(change.from,change.to);
+        if(!inserted.endsWith('>'))continue;
+        const head=change.to;
+        const before=state.doc.sliceString(Math.max(0,head-2-inserted.length),head-1);
+        const m=before.match(/<([A-Za-z][\w:-]*)(\s[^<>]*)?$/);
+        if(!m)continue;
+        const tagName=m[1].toLowerCase();
+        if(VOID_TAGS.has(tagName))continue;
+        if(/<\/\s*$/.test(before))continue;
+        view.dispatch({changes:{from:head,to:head,insert:'</'+tagName+'>'},selection:{anchor:head+1,head:head+1},userEvent:'input.type'});
+        return;
+      }
+    }
+  }
+});
+
+// ---- CSS property autocomplete (Phase 3: Web Development) ----
+const CSS_PROPS=['color','background-color','background','font-size','font-family','font-weight','margin','padding','border','border-radius','width','height','display','flex','flex-direction','justify-content','align-items','position','top','left','right','bottom','z-index','opacity','text-align','text-decoration','line-height','letter-spacing','transform','transition','animation','cursor','overflow','visibility','box-shadow','text-transform','white-space','word-wrap','grid','grid-template-columns','grid-template-rows','gap','align-content','justify-items','place-items'];
+const cssAutocomplete=ViewPlugin.fromClass(class{
+  constructor(view){this.view=view;}
+  update(u){
+    if(!u.docChanged)return;
+    const view=this.view;const state=view.state;
+    const {selection}=state;const head=selection.main.head;
+    const before=state.doc.sliceString(Math.max(0,head-30),head);
+    const m=before.match(/([\w-]+)\s*:\s*([\w-]*)$/);
+    if(!m)return;
+    const prop=m[1].toLowerCase();const val=m[2].toLowerCase();
+    if(prop==='display'){
+      const opts=['block','inline','inline-block','flex','grid','none','inline-flex','inline-grid'];
+      const match=opts.filter(o=>o.startsWith(val));
+      if(match.length&&match.length<opts.length){
+        const insert=match[0].slice(val.length);
+        view.dispatch({changes:{from:head,to:head,insert},selection:{anchor:head+insert.length,head:head+insert.length},userEvent:'input.type'});
+      }
+    }
+  }
+});
+
 const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '+base(n)}),highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
  (getLinter(kind(n))||[]),keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
+ kind(n)==='html'||kind(n)==='xml'?htmlAutoClose:[],
+ kind(n)==='css'?cssAutocomplete:[],
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
