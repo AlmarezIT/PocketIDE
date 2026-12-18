@@ -1916,16 +1916,16 @@ function closeRunPanel(){
   LivePreview.stop();
   if(activeSheet==='output')setActiveSheet(null);
 }
-// Ask Android to open a URL in the system browser (Chrome etc.). Only real on
-// native; on the web this is a no-op so callers can fall back to window.open.
-async function openNativeUrl(url){
+// Ask Android to open inline HTML in the system browser (Chrome etc.) via a
+// FileProvider content:// URI. Only real on native; on the web this is a no-op.
+async function openNativeHtml(html){
   try{
-    if(Capacitor.isNativePlatform() && Folder && typeof Folder.openUrl === 'function'){
-      await Folder.openUrl({url});
+    if(Capacitor.isNativePlatform() && Folder && typeof Folder.openHtmlInBrowser === 'function'){
+      await Folder.openHtmlInBrowser({html});
       return true;
     }
   }catch(e){
-    console.error('openNativeUrl', e);
+    console.error('openNativeHtml', e);
   }
   return false;
 }
@@ -1938,10 +1938,7 @@ async function openInBrowser(filePath){
     await preloadHtmlRefs(filePath, code);
     const fresh = textAt(filePath) ?? S.files[filePath] ?? code;
     const html = inlineRefs(fresh, filePath);
-    // A data: URL carries the whole page inline — no localhost server needed,
-    // works offline, and the system browser can open it via an intent.
-    const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
-    const opened = await openNativeUrl(dataUrl);
+    const opened = await openNativeHtml(html);
     if(!opened){
       // No system browser on this platform (desktop/web). Fall back to the
       // in-app Live Preview so the user is never left on a blank stuck page.

@@ -23,9 +23,13 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileWriter;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+
+import androidx.core.content.FileProvider;
 
 /**
  * Folder access through the Storage Access Framework.
@@ -316,14 +320,22 @@ public class FolderPlugin extends Plugin {
         }
     }
 
-    /** Open a URL in the system browser (e.g. Chrome) via an implicit intent. */
+    /** Write the inline HTML preview to a cache file and open it in the system browser via FileProvider. */
     @PluginMethod
-    public void openUrl(PluginCall call) {
-        String url = call.getString("url");
-        if (url == null || url.isEmpty()) { call.reject("Missing url"); return; }
+    public void openHtmlInBrowser(PluginCall call) {
+        String html = call.getString("html");
+        if (html == null) { call.reject("Missing html"); return; }
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            File cacheDir = getContext().getCacheDir();
+            File file = new File(cacheDir, "pocket-preview-" + System.currentTimeMillis() + ".html");
+            try (FileWriter fw = new FileWriter(file, StandardCharsets.UTF_8)) {
+                fw.write(html);
+            }
+            String authority = getContext().getPackageName() + ".fileprovider";
+            Uri contentUri = FileProvider.getUriForFile(getContext(), authority, file);
+            Intent intent = new Intent(Intent.ACTION_VIEW, contentUri);
+            intent.setType("text/html");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             Intent chooser = Intent.createChooser(intent, "Open in");
             getContext().startActivity(chooser);
             call.resolve();
