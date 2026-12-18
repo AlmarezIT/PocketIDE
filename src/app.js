@@ -1916,24 +1916,53 @@ function closeRunPanel(){
   LivePreview.stop();
   if(activeSheet==='output')setActiveSheet(null);
 }
+// Ask Android to open a URL in the system browser (Chrome etc.). Only real on
+// native; on the web this is a no-op so callers can fall back to window.open.
+async function openNativeUrl(url){
+  try{
+    if(Capacitor.isNativePlatform() && Folder && typeof Folder.openUrl === 'function'){
+      await Folder.openUrl({url});
+      return true;
+    }
+  }catch(e){
+    console.error('openNativeUrl', e);
+  }
+  return false;
+}
+
 async function openInBrowser(filePath){
   if(!filePath)return;
-  let w=null;
-  try{w=window.open('about:blank','_blank')}catch(e){}
-  const code=textAt(filePath)??S.files[filePath]??'';
-  await preloadHtmlRefs(filePath,code);
-  const fresh=textAt(filePath)??S.files[filePath]??code;
-  const html=inlineRefs(fresh,filePath);
-  try{
-    const blob=new Blob([html],{type:'text/html'});
-    const url=URL.createObjectURL(blob);
-    const target=w||window.open(url,'_blank');
-    if(!target){toast('Popup blocked — allow popups to open in browser');return}
-    if(w)w.location.href=url;
-    toast('Opening in browser…');
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }catch(e){try{if(w)w.close()}catch(e2){} toast('Could not open in browser')}
   setRunDropdown(false);
+  try{
+    const code = textAt(filePath) ?? S.files[filePath] ?? '';
+    await preloadHtmlRefs(filePath, code);
+    const fresh = textAt(filePath) ?? S.files[filePath] ?? code;
+    const html = inlineRefs(fresh, filePath);
+    // A data: URL carries the whole page inline — no localhost server needed,
+    // works offline, and the system browser can open it via an intent.
+    const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+    const opened = await openNativeUrl(dataUrl);
+    if(!opened){
+      // No system browser on this platform (desktop/web). Fall back to the
+      // in-app Live Preview so the user is never left on a blank stuck page.
+      if(kind(filePath)==='html'){
+        await LivePreview.start(filePath).catch(()=>{});
+        toast('System browser not available — opened Live Preview instead');
+      } else {
+        toast('Could not open in browser');
+      }
+      return;
+    }
+    toast('Opening in browser…');
+  }catch(e){
+    console.error('openInBrowser', e);
+    toast('Could not open in browser');
+    try{
+      if(kind(filePath)==='html'){ await LivePreview.start(filePath).catch(()=>{}); }
+    }catch(e2){}
+  }finally{
+    setRunDropdown(false);
+  }
 }
 on('#rx','click',closeRunPanel);
 // ---- hardware keyboard + Escape ----
