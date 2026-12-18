@@ -3302,6 +3302,9 @@ async function run(){
   const rt=$('#rt');if(rt)rt.textContent=base(n);
   if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
   if(ro)ro.hidden=false;
+  Term.write('dim', '\n>>> Running: ' + base(n) + '\n');
+  Term.write('out', code + '\n');
+  Term.write('dim', '>>> Output:\n');
   if(k==='js'){
     let src;
     try{src=prepareJs(n,code)}catch(e){Term.showError('SyntaxError: '+(e&&e.message?e.message:e));return}
