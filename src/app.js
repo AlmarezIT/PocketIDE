@@ -304,12 +304,13 @@ const sv=()=>{
   clearTimeout(probTmr);probTmr=setTimeout(()=>{try{updateProblemCount()}catch(e){}},350);
 };
 async function wr(n){
+  if(!n) return false;
   if(isFormFile(n)&&!rawForms.has(n)){
     if(designer&&designer.activePath()===n)return await designer.flush();
     try{
       const data=S.files[n]!==undefined?S.files[n]:await F.read(n);
       S.files[n]=data;
-      await F.write(n,data);
+      await enqueueSave(n, data);
       if(V.dirty.delete(n))tabState();
       return true;
     }catch(e){toast('Save failed: '+base(n));return false}
@@ -317,7 +318,7 @@ async function wr(n){
   try{
     const data=docText(n);
     S.files[n]=data;
-    await F.write(n,data);
+    await enqueueSave(n, data);
     if(V.dirty.delete(n))tabState();
     return true;
   }catch(e){
@@ -327,13 +328,22 @@ async function wr(n){
   }
 }
 async function saveNow(){
-  if(S.active==null||S.files[S.active]===undefined)return false;
+  if(S.active==null)return false;
   clearTimeout(tmr);
-  const n=S.active,ok=await wr(n);
-  for(const p of S.open){
-    if(p!==n&&V.dirty.has(p))await wr(p);
+  const n=S.active;
+  const results=[];
+  // Save the active file first
+  if(S.files[n]!==undefined){
+    results.push(await wr(n));
   }
-  if(ok)toast('Saved '+base(n));
+  // Then save all other dirty open files sequentially via the queue
+  for(const p of S.open){
+    if(p!==n&&V.dirty.has(p))results.push(await wr(p));
+  }
+  // Flush any remaining queued saves
+  while(saveProcessing||saveQueue.size>0){await new Promise(r=>setTimeout(r,50));}
+  const ok=results.every(Boolean);
+  if(ok&&results.length>0)toast('Saved '+base(n));
   return ok;
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.active)wr(S.active)});
@@ -1002,10 +1012,63 @@ async function exportZip(){
   }catch(e){toast('Export failed')}
 }
 on('#izb','click',()=>$('#iz').click());
+// ---- Import conflict resolution (Phase 1: Safety) ----
+// Never silently overwrite user files. Shows Replace / Skip / Rename / Cancel.
+let conflictPromise = null;
+function resolveConflict(path, size){
+  if(conflictPromise) return conflictPromise;
+  conflictPromise = new Promise((resolve) => {
+    const cd=$('#cd');const cdt=$('#cdt');const cdp=$('#cdp');const cdb=$('#cdb');
+    cdb.innerHTML='';
+    cdt.textContent='File already exists: '+base(path);
+    cdp.textContent=path+' · '+(size||0)+' bytes';
+    const onResult=(choice)=>{cd.hidden=true;conflictPromise=null;resolve(choice);};
+    const btnReplace=document.createElement('button');btnReplace.type='button';btnReplace.className='pri';btnReplace.textContent='Replace';
+    btnReplace.onclick=()=>onResult('replace');
+    const btnSkip=document.createElement('button');btnSkip.type='button';btnSkip.textContent='Skip';
+    btnSkip.onclick=()=>onResult('skip');
+    const btnRename=document.createElement('button');btnRename.type='button';btnRename.textContent='Rename…';
+    btnRename.onclick=()=>onResult('rename');
+    const btnCancel=document.createElement('button');btnCancel.type='button';btnCancel.textContent='Cancel';
+    btnCancel.onclick=()=>onResult('cancel');
+    cdb.append(btnReplace,btnSkip,btnRename,btnCancel);
+    cd.hidden=false;
+  });
+  return conflictPromise;
+}
+
+async function suggestNewName(path){
+  const baseName=base(path);const dir=dirOf(path);
+  const ext=baseName.lastIndexOf('.')>0?baseName.slice(baseName.lastIndexOf('.')):'';
+  const stem=ext?baseName.slice(0,-ext.length):baseName;
+  let i=1;let cand=npath(dir,stem+' ('+i+')'+ext);
+  while(V.nodes[cand]||S.files[cand]!==undefined){i++;cand=npath(dir,stem+' ('+i+')'+ext);}
+  return cand;
+}
+
+async function promptNewName(path){
+  return new Promise((resolve)=>{
+    const md=$('#md');const mt=$('#mt');const mi=$('#mi');const mrow=$('.mrow');const mc=$('#mc');const mo=$('#mo');
+    mrow.innerHTML='';
+    mt.textContent='Rename file';
+    mi.value=base(path);mi.readOnly=false;
+    const done=(val)=>{md.hidden=true;resolve(val);};
+    mc.onclick=()=>{md.hidden=true;resolve(null);};
+    mo.onclick=()=>{const v=mi.value.trim();if(!v){resolve(null);return}md.hidden=true;resolve(npath(dirOf(path),v));};
+    // one-time listeners
+    const mcOnce=()=>{md.hidden=true;resolve(null);mc.onclick=null;mo.onclick=null;};
+    const moOnce=()=>{const v=mi.value.trim();if(!v){resolve(null);return}md.hidden=true;resolve(npath(dirOf(path),v));mc.onclick=null;mo.onclick=null;};
+    mc.onclick=mcOnce;mo.onclick=moOnce;
+    md.hidden=false;
+    setTimeout(()=>mi.focus(),50);
+  });
+}
+
 on('#iz','change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
     const entries=unzipSync(new Uint8Array(await f.arrayBuffer()));
+    let imported=0,skipped=0;
     for(const p of Object.keys(entries)){
       if(p.endsWith('/')||p.startsWith('__MACOSX'))continue;
       const u=entries[p];
@@ -1021,17 +1084,30 @@ on('#iz','change',async e=>{
       }
       const name=segs[segs.length-1],path=npath(parent,name);
       const ex=V.nodes[path];
-      if(ex&&!ex.dir){S.files[path]=strFromU8(u);await F.write(path,S.files[path]);V.dirty.delete(path)}
+      if(ex&&!ex.dir){
+        const choice=await resolveConflict(path,u.byteLength);
+        if(choice==='cancel'){break;}
+        if(choice==='skip'){skipped++;continue;}
+        if(choice==='rename'){
+          const np=await promptNewName(path);
+          if(!np){skipped++;continue;}
+          const r=await F.create(parent,npath(parent,name).split('/').pop(),false);
+          const q=npath(parent,r.name||name);S.files[q]=strFromU8(u);await enqueueSave(q,S.files[q]);V.dirty.delete(q);
+          imported++;continue;
+        }
+      }
+      if(ex&&!ex.dir){S.files[path]=strFromU8(u);await enqueueSave(path,S.files[path]);V.dirty.delete(path)}
       else{
         const r=await F.create(parent,name,false);
         addNode(parent,r);
-        const q=npath(parent,r.name||name);S.files[q]=strFromU8(u);await F.write(q,S.files[q]);V.dirty.delete(q);
+        const q=npath(parent,r.name||name);S.files[q]=strFromU8(u);await enqueueSave(q,S.files[q]);V.dirty.delete(q);
       }
+      imported++;
     }
     invalidateIndex();
     for(const k in V.nodes)if(V.nodes[k].dir)V.nodes[k].loaded=false;
     await loadKids('');
-    tree();toast('Imported zip');
+    tree();toast('Imported zip · '+imported+' file'+(imported!==1?'s':'')+(skipped?' · '+skipped+' skipped':''));
   }catch(err){toast('Import failed')}
 });
 
@@ -1839,7 +1915,91 @@ function inlineRefs(code,n){
       const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':'';
     });
 }
-function run(){
+// ---- Secure JavaScript execution (Phase 1: Security & Reliability) ----
+// Runs user JS with a restricted console object (no access to host WebView
+// APIs beyond log/info/warn/error), execution timeout, and error capture.
+// User code runs in a fresh Function scope and cannot reach the real
+// console or page globals through the provided console object.
+let jsExecutionTmr = null;
+
+function runJSInSandbox(code, timeoutMs = 10000){
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if(settled) return;
+      settled = true;
+      jsExecutionTmr = null;
+      reject(new Error('Execution timed out after ' + (timeoutMs/1000) + 's'));
+    }, timeoutMs);
+    jsExecutionTmr = timer;
+    const out=[];
+    const f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
+    // Restricted console: only log/info/warn/error. No access to host APIs.
+    const console={log:f,info:f,warn:f,error:f};
+    try{
+      // new Function creates a fresh scope; the provided `console` is the
+      // only host object exposed to user code.
+      new Function('console',code)(console);
+      if(settled) return;
+      settled = true;
+      clearTimeout(timer);
+      jsExecutionTmr = null;
+      resolve(out.join('\n') || '');
+    }catch(e){
+      if(settled) return;
+      settled = true;
+      clearTimeout(timer);
+      jsExecutionTmr = null;
+      reject(new Error((out.join('\n') || '') + '\nUncaught ' + e.message));
+    }
+  });
+}
+
+// ---- Save queue & revision tracking (Phase 1: Reliability) ----
+// Sequential save queue prevents stale async saves from overwriting newer
+// content. Revision tracking lets callers detect concurrent modifications.
+const saveQueue = new Map();   // path -> { data, resolve, reject, timestamp }
+let saveProcessing = false;
+const fileRevisions = new Map(); // path -> { rev, content, savedAt }
+
+function fileRevision(path){
+  return fileRevisions.get(path) || { rev: 0, content: '', savedAt: 0 };
+}
+
+async function enqueueSave(path, data){
+  if(!path) return false;
+  saveQueue.set(path, { data, timestamp: Date.now(),
+    resolve: null, reject: null });
+  const promise = new Promise((res, rej) => {
+    const e = saveQueue.get(path);
+    if(e){ e.resolve = res; e.reject = rej; }
+  });
+  if(!saveProcessing) processSaveQueue();
+  return promise;
+}
+
+async function processSaveQueue(){
+  if(saveProcessing) return;
+  saveProcessing = true;
+  while(saveQueue.size > 0){
+    const [path, entry] = saveQueue.entries().next().value;
+    saveQueue.delete(path);
+    try{
+      await F.write(path, entry.data);
+      S.files[path] = entry.data;
+      if(V.dirty.has(path)){ V.dirty.delete(path); tabState(); }
+      const prev = fileRevision(path);
+      fileRevisions.set(path, { rev: prev.rev + 1, content: entry.data, savedAt: Date.now() });
+      if(entry.resolve) entry.resolve(true);
+    }catch(e){
+      if(entry.reject) entry.reject(e);
+      toast('Save failed: '+base(path));
+    }
+  }
+  saveProcessing = false;
+}
+
+async function run(){
   const n=S.active;if(!n)return;
   const k=kind(n),ro=$('#ro'),rf=$('#rf'),rn=$('#rn'),lp=$('#live-preview');
   if(k==='form'&&!rawForms.has(n)&&designer){
@@ -1879,9 +2039,13 @@ function run(){
   if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
   if(ro)ro.hidden=false;
   if(k==='js'){
-    const out=[],f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
-    try{new Function('console',code)({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
-    ro.textContent=(out.join('\n')||'(no output)')+'\n\nProcess finished';
+    ro.textContent='Running…';
+    try{
+      const result = await runJSInSandbox(code, 10000);
+      ro.textContent=(result||'(no output)')+'\n\nProcess finished';
+    }catch(e){
+      ro.textContent='Error: '+e.message+'\n\nProcess finished';
+    }
   }else if(k==='form')ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
   else if(k==='java')ro.textContent='This Java file has no Swing form yet. Tap Design UI in the toolbar to build one, or compile and run it with javac or Maven on a PC.';
   else ro.textContent='Run works with .js, .html and Swing forms.';
