@@ -480,11 +480,19 @@ const keyF=Prec.highest(keymap.of([
     if(view){
       const emmet=view.plugin(emmetExpand);
       if(emmet&&emmet.expandAtCursor())return true;
-      view.execCommand('autocomplete');
     }
     return true;
   }}
 ]));
+// ---- Tab and Thunder button clicks ----
+on('#key-tab','click',()=>{
+  const view=window.pcView;
+  if(view) view.dispatch({changes:{from:view.state.selection.main.from,to:view.state.selection.main.to,insert:'    '},selection:{anchor:view.state.selection.main.from+4,head:view.state.selection.main.from+4},userEvent:'input.type'});
+});
+on('#key-thunder','click',()=>{
+  const view=window.pcView;
+  if(view) view.dispatch({changes:{from:view.state.selection.main.from,to:view.state.selection.main.to,insert:'⚡'},selection:{anchor:view.state.selection.main.from+1,head:view.state.selection.main.from+1},userEvent:'input.type'});
+});
 // ---- HTML auto-close tags (Phase 3: Web Development) ----
 // When typing ">" after an HTML opening tag, auto-insert the matching close tag.
 const VOID_TAGS=new Set(['br','img','input','meta','link','hr','area','base','col','embed','source','track','wbr']);
