@@ -268,6 +268,40 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .cst-btn:hover{background:var(--pn2)}
 .cst-btn.cst-insert{background:var(--ac);color:#fff;border-color:var(--ac)}
 .cst-btn.cst-insert:hover{background:#2f65d9}
+
+/* ---- SQL Workspace panel ---- */
+.sqltoolbar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.sqltoolbar button{height:30px;padding:0 11px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12px;cursor:pointer}
+.sqltoolbar button:hover{background:var(--pn2)}
+.sqltoolbar button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.sqlws-layout{display:flex;gap:8px;height:calc(100% - 50px);overflow:hidden}
+.sqlws-editor{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.sqlws-tabs{display:flex;gap:2px;margin-bottom:4px;overflow-x:auto}
+.sqlws-tab{background:var(--pn);border:1px solid var(--ln);border-radius:6px 6px 0 0;color:var(--dm);font-size:12px;padding:4px 10px;cursor:pointer}
+.sqlws-tab.on{background:var(--edbg);border-bottom-color:var(--edbg);color:var(--fg)}
+.sqlws-tab .sqlws-tab-close{margin-left:6px;cursor:pointer}
+.sqlws-editor-host{flex:1;overflow:auto;border:1px solid var(--ln);border-radius:6px;background:var(--edbg)}
+.sqlws-editor-host .cm-editor{height:100%}
+.sqlws-sidebar{width:220px;flex:none;display:flex;flex-direction:column;background:var(--pn);border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.sqlws-sbhead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--ln);font-size:12.5px}
+.sqlws-sbhead button{background:transparent;border:none;color:var(--dm);cursor:pointer;padding:4px}
+.sqlws-tables-list{flex:1;overflow-y:auto;padding:4px}
+.sqlws-table-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:4px;cursor:pointer;font-size:12.5px;color:var(--fg)}
+.sqlws-table-item:hover{background:var(--pn2)}
+.sqlws-table-item .sqlws-table-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sqlws-table-item .sqlws-table-count{font-size:11px;color:var(--dm);font-family:var(--mono)}
+.sqlws-results{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.sqlws-results-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--ln);font-size:12.5px}
+.sqlws-results-head button{background:transparent;border:none;color:var(--dm);cursor:pointer;padding:4px}
+.sqlws-results-grid{flex:1;overflow:auto;padding:4px}
+.sqlws-results-grid table{width:100%;border-collapse:collapse;font-size:12px}
+.sqlws-results-grid th{position:sticky;top:0;background:var(--pn);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ln);font-weight:600;color:var(--fg);font-size:11.5px;white-space:nowrap}
+.sqlws-results-grid td{padding:6px 8px;border-bottom:1px solid var(--ln);color:var(--fg);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sqlws-results-grid tr:hover td{background:var(--sel2)}
+.sqlws-results-info{padding:6px 10px;color:var(--dm);font-size:11px;border-top:1px solid var(--ln)}
+.sqlws-tables-list{flex:1;overflow-y:auto}
+.sqlws-table-item{cursor:pointer}
+.sqlws-results-head button:hover{background:var(--pn2);border-radius:4px}
 .sbtn{height:30px;padding:0 11px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12.5px;flex:none}
 .qkrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--ln);cursor:pointer}
 .qkrow:active{background:var(--sel)}
@@ -993,6 +1027,7 @@ input.swrange:disabled{cursor:default}
     <label class="srow"><span>Open HTML in browser</span><input type="checkbox" id="sob"></label>
     <label class="srow"><span>Show hidden files</span><input type="checkbox" id="shf"></label>
     <div class="srow"><span>CSS Tools</span><button id="csstb" class="sbtn">Open…</button></div>
+    <div class="srow"><span>SQL Tools</span><button id="sqltb" class="sbtn">Open…</button></div>
   </div>
 </section>
 <!-- CSS Visual Tools panel -->
@@ -1049,6 +1084,33 @@ input.swrange:disabled{cursor:default}
     <div class="csrow"><label>Value:</label><input type="text" id="csv-varvalue" placeholder="#3574f0"><span id="csv-varvalue-hint">e.g. #3574f0</span></div>
     <div class="csrow"><div class="csv-list" id="csv-list"></div></div>
     <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-var">Insert var()</button><button class="cst-btn" id="csv-add">Add Variable</button></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-var">Insert var()</button><button class="cst-btn" id="csv-add">Add Variable</button></div>
+  </div>
+</section>
+<!-- SQL Workspace panel -->
+<section class="sc" id="sqlws" role="dialog" aria-modal="true" aria-label="SQL Workspace" hidden>
+  <div class="rh"><span><b>SQL Workspace</b></span><button id="sqlwstx" aria-label="Close SQL workspace"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="sqltoolbar">
+    <button id="sqlws-run" class="pri"><svg aria-hidden="true"><use href="#i-play"/></svg>Run (Ctrl+Enter)</button>
+    <button id="sqlws-explain">Explain</button>
+    <button id="sqlws-format">Format</button>
+    <button id="sqlws-tables">Tables</button>
+    <button id="sqlws-export">Export CSV</button>
+  </div>
+  <div class="sqlws-layout">
+    <div class="sqlws-editor">
+      <div class="sqlws-tabs" id="sqlws-tabs" role="tablist"></div>
+      <div id="sqlws-editor-host"></div>
+    </div>
+    <aside class="sqlws-sidebar">
+      <div class="sqlws-sbhead"><b>Tables</b><button id="sqlws-refresh-tables"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
+      <div id="sqlws-tables-list" class="sqlws-tables-list"></div>
+    </aside>
+  </div>
+  <div class="sqlws-results" id="sqlws-results" hidden>
+    <div class="sqlws-results-head"><b>Results</b><span id="sqlws-results-count"></span><button id="sqlws-close-results">Close</button></div>
+    <div class="sqlws-results-grid" id="sqlws-results-grid"></div>
+    <div class="sqlws-results-info" id="sqlws-results-info"></div>
   </div>
 </section>
 <section class="sc" id="kb" role="dialog" aria-modal="true" aria-label="Key bar settings" hidden>

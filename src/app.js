@@ -2261,6 +2261,269 @@ on('#slt','change',()=>{ED.big=$('#slt').checked;applyED()});
 on('#sob','change',()=>{ED.openInBrowser=$('#sob').checked;saveED();applyED()});
 on('#shf','change',()=>{showHidden=$('#shf').checked;tree()});
 
+// ---- SQL Workspace (Phase 5) ----
+let sqlDB=null; // sql.js database instance
+let sqlwsTabs=[]; // array of {id, name, sql, editor}
+let sqlwsActiveTab=0;
+let sqlwsHistory=[]; // query history
+
+// Initialize SQL.js (SQLite WASM)
+async function sqlwsInit(){
+  if(sqlDB)return sqlDB;
+  try{
+    const SQL=await window.initSqlJs({locateFile:f=>`https://sql.js.org/dist/${f}`});
+    sqlDB=new SQL.Database();
+    return sqlDB;
+  }catch(e){
+    console.error('SQL init failed',e);
+    toast('SQL init failed: '+e.message);
+    return null;
+  }
+}
+
+function sqlwsOpen(){
+  $('#sqlws').hidden=false;
+  sqlwsInit().then(db=>{
+    if(db)sqlwsLoadTables();
+    sqlwsNewTab('Query 1');
+  });
+  sqlwsLoadHistory();
+}
+function sqlwsClose(){
+  $('#sqlws').hidden=true;
+}
+on('#sqltb','click',sqlwsOpen);
+on('#sqlwstx','click',sqlwsClose);
+
+// SQL Workspace tabs
+function sqlwsNewTab(name,sql=''){
+  const id=Date.now();
+  const tab={id,name,sql,editor:null};
+  sqlwsTabs.push(tab);
+  sqlwsActiveTab=sqlwsTabs.length-1;
+  sqlwsRenderTabs();
+  sqlwsCreateEditor(tab);
+  sqlwsSwitchTab(tab.id);
+}
+function sqlwsCloseTab(id){
+  const idx=sqlwsTabs.findIndex(t=>t.id===id);
+  if(idx===-1)return;
+  if(sqlwsTabs[idx].editor){
+    sqlwsTabs[idx].editor.destroy();
+  }
+  sqlwsTabs.splice(idx,1);
+  if(sqlwsTabs.length===0){
+    sqlwsNewTab('Query 1');
+  }else{
+    const newIdx=Math.min(idx,sqlwsTabs.length-1);
+    sqlwsSwitchTab(sqlwsTabs[newIdx].id);
+  }
+  sqlwsRenderTabs();
+}
+function sqlwsSwitchTab(id){
+  sqlwsActiveTab=sqlwsTabs.findIndex(t=>t.id===id);
+  sqlwsRenderTabs();
+  if(sqlwsTabs[sqlwsActiveTab]?.editor){
+    sqlwsTabs[sqlwsActiveTab].editor.focus();
+  }
+}
+function sqlwsRenderTabs(){
+  const bar=$('#sqlws-tabs');
+  bar.innerHTML='';
+  for(const tab of sqlwsTabs){
+    const btn=document.createElement('button');
+    btn.className='sqlws-tab'+(tab.id===sqlwsTabs[sqlwsActiveTab]?.id?' on':'');
+    btn.dataset.tabId=tab.id;
+    btn.innerHTML=`${tab.name}<span class="sqlws-tab-close">×</span>`;
+    btn.onclick=()=>sqlwsSwitchTab(tab.id);
+    btn.querySelector('.sqlws-tab-close').onclick=e=>{e.stopPropagation();sqlwsCloseTab(tab.id);};
+    bar.appendChild(btn);
+  }
+  const addBtn=document.createElement('button');
+  addBtn.className='sqlws-tab sqlws-add';
+  addBtn.textContent='+';
+  addBtn.onclick=()=>sqlwsNewTab('Query '+ (sqlwsTabs.length+1));
+  bar.appendChild(addBtn);
+}
+
+let sqlwsEditorCounter=0;
+function sqlwsCreateEditor(tab){
+  const host=$('#sqlws-editor-host');
+  const editorDiv=document.createElement('div');
+  editorDiv.id='sqlws-editor-'+tab.id;
+  host.appendChild(editorDiv);
+  
+  const editor=CodeMirror({
+    parent:editorDiv,
+    extensions:[
+      sql(),
+      EditorView.lineWrapping,
+      EditorView.theme({'.cm-content':{fontSize:'13px',fontFamily:'var(--mono)'}}),
+      EditorState.tabSize.of(2),
+      sqlwsCreateKeymap(),
+      history(),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      autocompletion(),
+      closeBracketsKeymap,
+      EditorState.readOnly.of(false),
+    ]
+  });
+  tab.editor=editor;
+  editor.setState(editor.state.update({changes:{from:0,insert:tab.sql}}).state);
+}
+
+function sqlwsCreateKeymap(){
+  return keymap.of([
+    {key:'Ctrl-Enter',run:()=>{sqlwsRunQuery();return true}},
+    {key:'Ctrl-Shift-Enter',run:()=>{sqlwsRunSelected();return true}},
+  ]);
+}
+
+function sqlwsRunQuery(){
+  if(sqlwsTabs.length===0)return;
+  const tab=sqlwsTabs[sqlwsActiveTab];
+  if(!tab?.editor)return;
+  const sql=tab.editor.state.doc.toString();
+  sqlwsExecute(sql);
+}
+function sqlwsRunSelected(){
+  if(sqlwsTabs.length===0)return;
+  const tab=sqlwsTabs[sqlwsActiveTab];
+  if(!tab?.editor)return;
+  const sel=tab.editor.state.selection.main;
+  const sql=tab.editor.state.sliceDoc(sel.from,sel.to);
+  if(sql)sqlwsExecute(sql);
+}
+
+async function sqlwsExecute(sql){
+  if(!sql.trim())return;
+  const db=await sqlwsInit();
+  if(!db)return;
+  
+  sqlwsAddToHistory(sql);
+  
+  try{
+    const start=Date.now();
+    const stmt=db.prepare(sql);
+    const cols=stmt.getColumnNames();
+    const rows=[];
+    while(stmt.step()){
+      const row={};
+      cols.forEach((c,i)=>{row[c]=stmt.get(i)});
+      rows.push(row);
+    }
+    stmt.free();
+    
+    sqlwsShowResults(cols,rows,Date.now()-start);
+    $('#sqlws-results').hidden=false;
+  }catch(e){
+    sqlwsShowError(e.message);
+  }
+}
+
+function sqlwsShowResults(cols,rows,timeMs){
+  const grid=$('#sqlws-results-grid');
+  const info=$('#sqlws-results-info');
+  const count=$('#sqlws-results-count');
+  
+  $('#sqlws-results').hidden=false;
+  count.textContent=rows.length+' row'+(rows.length!==1?'s':'');
+  
+  let html='<table><thead><tr>';
+  for(const c of cols)html+='<th>'+c+'</th>';
+  html+='</tr></thead><tbody>';
+  for(const row of rows){
+    html+='<tr>';
+    for(const c of cols){
+      let v=row[c];
+      if(v===null)v='<span style="color:var(--dm)"><i>NULL</i></span>';
+      else if(typeof v==='object')v=JSON.stringify(v);
+      else if(typeof v==='string'&&v.length>100)v=v.slice(0,100)+'…';
+      html+='<td>'+v+'</td>';
+    }
+    html+='</tr>';
+  }
+  html+='</tbody>';
+  grid.innerHTML=html;
+  info.textContent=rows.length+' row'+(rows.length!==1?'s':'')+' in '+timeMs+'ms';
+}
+
+function sqlwsShowError(msg){
+  toast('SQL Error: '+msg);
+}
+
+function sqlwsAddToHistory(sql){
+  sqlwsHistory.unshift({sql,time:Date.now()});
+  if(sqlwsHistory.length>100)sqlwsHistory.pop();
+  localStorage.setItem('sqlws_history',JSON.stringify(sqlwsHistory));
+}
+
+function sqlwsLoadHistory(){
+  try{sqlwsHistory=JSON.parse(localStorage.getItem('sqlws_history')||'[]')}catch(e){sqlwsHistory=[]}
+}
+
+function sqlwsLoadTables(){
+  sqlwsInit().then(db=>{
+    if(!db)return;
+    try{
+      const stmt=db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+      const names=[];
+      while(stmt.step())names.push(stmt.get(0));
+      stmt.free();
+      sqlwsRenderTables(names);
+    }catch(e){}
+  });
+}
+function sqlwsRenderTables(names){
+  const list=$('#sqlws-tables-list');
+  list.innerHTML='';
+  for(const name of names){
+    const item=document.createElement('div');
+    item.className='sqlws-table-item';
+    item.innerHTML=`<span class="sqlws-table-name">${name}</span><span class="sqlws-table-count">${sqlwsGetRowCount(name)} rows</span>`;
+    item.onclick=()=>sqlwsOpenTable(name);
+    list.appendChild(item);
+  }
+}
+function sqlwsGetRowCount(name){
+  // This would need async, for now return placeholder
+  return '?';
+}
+function sqlwsOpenTable(name){
+  sqlwsNewTab(name,`SELECT * FROM "${name}" LIMIT 100`);
+  sqlwsRunQuery();
+}
+
+on('#sqlws-run','click',sqlwsRunQuery);
+on('#sqlws-close-results','click',()=>{$('#sqlws-results').hidden=true;});
+on('#sqlws-refresh-tables','click',sqlwsLoadTables);
+on('#sqlws-export','click',sqlwsExportCSV);
+on('#sqlws-format','click',()=>{if(sqlwsTabs[sqlwsActiveTab]?.editor){sqlwsTabs[sqlwsActiveTab].editor.dispatch({changes:{from:0,insert:'-- Format not implemented'}})}});
+
+function sqlwsExportCSV(){
+  const grid=$('#sqlws-results-grid');
+  const table=grid.querySelector('table');
+  if(!table){toast('No results to export');return}
+  let csv='';
+  const rows=table.querySelectorAll('tr');
+  rows.forEach((tr,i)=>{
+    const cells=[...tr.querySelectorAll('th,td')].map(c=>c.textContent);
+    csv+=cells.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')+'\n';
+  });
+  try{
+    const blob=new Blob([csv],{type:'text/csv'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download='query-'+Date.now()+'.csv';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    toast('CSV exported');
+  }catch(e){
+    toast('Export failed: '+e.message);
+  }
+}
+
 // ---- workspace index, quick open, find in files ----
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
 const MAX_FILES=4000,MAX_SEARCH=600*1024,MAX_HITS=1000;
