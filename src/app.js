@@ -495,25 +495,193 @@ const htmlAutoClose=ViewPlugin.fromClass(class{
   }
 });
 
+// ---- HTML attribute completion (Phase 3: Web Development) ----
+// After typing "<tag " suggest common attributes: class, id, href, src, style, etc.
+const HTML_ATTRS={
+  '*':['class','id','style','title','lang','dir','hidden','tabindex','accesskey','contenteditable','spellcheck','draggable'],
+  'a':['href','target','download','rel','hreflang','type','ping','referrerpolicy'],
+  'img':['src','alt','width','height','loading','decoding','sizes','srcset','usemap','ismap'],
+  'link':['href','rel','type','media','sizes','color','integrity','crossorigin'],
+  'script':['src','type','async','defer','nomodule','charset','integrity','crossorigin'],
+  'input':['type','name','value','placeholder','required','readonly','disabled','checked','maxlength','min','max','step','pattern','autocomplete','autofocus','list','multiple','size'],
+  'button':['type','name','value','disabled','form','formaction','formmethod','formenctype','formtarget','autofocus'],
+  'form':['action','method','enctype','target','novalidate','autocomplete','name'],
+  'meta':['name','content','charset','http-equiv','scheme'],
+  'style':['type','media','disabled'],
+  'video':['src','poster','width','height','controls','autoplay','loop','muted','preload','playsinline','loading'],
+  'audio':['src','controls','autoplay','loop','muted','preload'],
+  'iframe':['src','width','height','frameborder','scrolling','allowfullscreen','allow','loading','sandbox','name'],
+  'table':['border','cellpadding','cellspacing','width','summary'],
+  'td':['colspan','rowspan','headers','scope','abbr'],
+  'th':['colspan','rowspan','headers','scope','abbr'],
+  'select':['name','multiple','size','required','disabled','autofocus','form'],
+  'option':['value','selected','disabled','label'],
+  'textarea':['name','placeholder','readonly','disabled','required','maxlength','minlength','cols','rows','wrap','autofocus','form','spellcheck'],
+  'div':['class','id','style','title','hidden'],
+  'span':['class','id','style','title'],
+  'p':['class','id','style','title','align'],
+  'h1':['class','id','style','title','align'],
+  'h2':['class','id','style','title','align'],
+  'h3':['class','id','style','title','align'],
+  'h4':['class','id','style','title','align'],
+  'h5':['class','id','style','title','align'],
+  'h6':['class','id','style','title','align'],
+  'ul':['class','id','style','type'],
+  'ol':['class','id','style','type','reversed','start'],
+  'li':['class','id','style','value','type'],
+  'dl':['class','id','style'],
+  'dt':['class','id','style'],
+  'dd':['class','id','style'],
+  'figure':['class','id','style'],
+  'figcaption':['class','id','style'],
+  'main':['class','id','style'],
+  'section':['class','id','style'],
+  'article':['class','id','style'],
+  'aside':['class','id','style'],
+  'header':['class','id','style'],
+  'footer':['class','id','style'],
+  'nav':['class','id','style'],
+  'canvas':['width','height','class','id','style'],
+  'svg':['width','height','viewBox','class','id','style','xmlns'],
+  'path':['d','fill','stroke','stroke-width','class','id','style'],
+  'circle':['cx','cy','r','fill','stroke','class','id','style'],
+  'rect':['x','y','width','height','fill','stroke','class','id','style'],
+  'line':['x1','y1','x2','y2','stroke','stroke-width','class','id','style'],
+  'polygon':['points','fill','stroke','class','id','style'],
+  'polyline':['points','fill','stroke','class','id','style'],
+  'text':['x','y','fill','font-size','font-family','class','id','style'],
+  'template':['class','id','style']
+};
+
+function getHtmlAttrs(tagName){
+  const t=tagName.toLowerCase();
+  return HTML_ATTRS[t]||HTML_ATTRS['*'];
+}
+
+const htmlAttrAutocomplete=ViewPlugin.fromClass(class{
+  constructor(view){this.view=view;}
+  update(u){
+    if(!u.docChanged)return;
+    const view=this.view;const state=view.state;
+    for(const tr of u.transactions){
+      for(const change of tr.changes){
+        const inserted=state.doc.sliceString(change.from,change.to);
+        if(!inserted.endsWith(' '))continue;
+        const head=change.to;
+        const before=state.doc.sliceString(Math.max(0,head-40),head-1);
+        const m=before.match(/<([A-Za-z][\w:-]*)(\s[\w-]*(\s[\w-]*)*)?$/);
+        if(!m)continue;
+        const tagName=m[1].toLowerCase();
+        const attrs=getHtmlAttrs(tagName);
+        const existing=before.match(/\s([\w-]+)\s*=/g)||[];
+        const existingNames=existing.map(a=>a.trim().replace(/\s*=/,'').toLowerCase());
+        const suggestions=attrs.filter(a=>!existingNames.includes(a.toLowerCase()));
+        if(suggestions.length===0)continue;
+        const first=suggestions[0];
+        view.dispatch({changes:{from:head,to:head,insert:first+'='},selection:{anchor:head+first.length+1,head:head+first.length+1},userEvent:'input.type'});
+        return;
+      }
+    }
+  }
+});
+
 // ---- CSS property autocomplete (Phase 3: Web Development) ----
 const CSS_PROPS=['color','background-color','background','font-size','font-family','font-weight','margin','padding','border','border-radius','width','height','display','flex','flex-direction','justify-content','align-items','position','top','left','right','bottom','z-index','opacity','text-align','text-decoration','line-height','letter-spacing','transform','transition','animation','cursor','overflow','visibility','box-shadow','text-transform','white-space','word-wrap','grid','grid-template-columns','grid-template-rows','gap','align-content','justify-items','place-items'];
+const CSS_VALUES={
+  'display':['block','inline','inline-block','flex','grid','none','inline-flex','inline-grid'],
+  'position':['static','relative','absolute','fixed','sticky'],
+  'text-align':['left','center','right','justify','start','end'],
+  'overflow':['visible','hidden','scroll','auto'],
+  'visibility':['visible','hidden','collapse'],
+  'cursor':['auto','default','none','pointer','help','wait','crosshair','text','move','not-allowed'],
+  'text-decoration':['none','underline','overline','line-through'],
+  'text-transform':['none','capitalize','uppercase','lowercase'],
+  'white-space':['normal','nowrap','pre','pre-wrap','pre-line'],
+  'flex-direction':['row','row-reverse','column','column-reverse'],
+  'justify-content':['flex-start','flex-end','center','space-between','space-around','space-evenly'],
+  'align-items':['stretch','flex-start','flex-end','center','baseline'],
+  'border-radius':['0','4px','8px','12px','16px','50%'],
+  'font-weight':['normal','bold','bolder','lighter','100','200','300','400','500','600','700','800','900'],
+  'font-family':['serif','sans-serif','monospace','cursive','fantasy'],
+  'font-style':['normal','italic','oblique'],
+  'line-height':['normal','1','1.5','2'],
+  'list-style':['none','disc','circle','square','decimal'],
+  'text-decoration-line':['none','underline','overline','line-through'],
+  'animation-name':['none'],
+  'animation-duration':['1s','2s','3s','0.5s'],
+  'transition-property':['all','none','color','background','width','height','opacity'],
+  'transition-duration':['0.1s','0.3s','0.5s','1s'],
+  'transition-timing-function':['ease','linear','ease-in','ease-out','ease-in-out'],
+  'box-sizing':['border-box','content-box'],
+  'clear':['none','left','right','both'],
+  'float':['none','left','right','start','end'],
+  'caption-side':['top','bottom'],
+  'empty-cells':['show','hide'],
+  'tab-size':['4','8'],
+  'hyphens':['none','manual','auto'],
+  'quotes':['none','auto'],
+  'user-select':['none','auto','text','all'],
+  'pointer-events':['auto','none'],
+  'resize':['none','both','horizontal','vertical'],
+  'outline':['none'],
+  'outline-style':['none','solid','dotted','dashed','double','groove','ridge','inset','outset'],
+  'outline-color':['invert','currentColor'],
+  'background-repeat':['repeat','repeat-x','repeat-y','no-repeat','space','round'],
+  'background-attachment':['scroll','fixed','local'],
+  'background-position':['top','right','bottom','left','center'],
+  'background-size':['auto','cover','contain'],
+  'list-style-type':['none','disc','circle','square','decimal','decimal-leading-zero','lower-alpha','upper-alpha','lower-roman','upper-roman'],
+  'list-style-position':['inside','outside'],
+  'border-collapse':['collapse','separate'],
+  'border-style':['none','solid','dotted','dashed','double','groove','ridge','inset','outset'],
+  'clear':['none','left','right','both'],
+  'direction':['ltr','rtl'],
+  'unicode-bidi':['normal','embed','isolate','isolate-override','plaintext'],
+  'clip':['auto'],
+  'column-count':['auto','1','2','3','4'],
+  'column-gap':['normal','1em','2em'],
+  'column-rule-style':['none','solid','dotted','dashed','double','groove','ridge','inset','outset'],
+  'column-span':['none','all'],
+  'content':['none','normal','open-quote','close-quote'],
+  'counter-increment':['none'],
+  'counter-reset':['none'],
+  'cue':['none'],
+  'cue-after':['none'],
+  'cue-before':['none'],
+  'elevation':['below','level','above','higher','lower'],
+  'pause':['auto'],
+  'pause-after':['auto'],
+  'pause-before':['auto'],
+  'pitch':['x-low','low','medium','high','x-high'],
+  'pitch-range':['x-low','low','medium','high','x-high'],
+  'play-during':['auto','none'],
+  'richness':['0','25','50','75','100'],
+  'speak':['normal','none','spell-out'],
+  'speak-header':['once','always'],
+  'speak-numeral':['digits','continuous'],
+  'speak-punctuation':['code','none'],
+  'speech-rate':['x-slow','slow','medium','fast','x-fast'],
+  'stress':['0','25','50','75','100'],
+  'voice-family':['male','female','child'],
+  'volume':['silent','x-soft','soft','medium','loud','x-loud']
+};
 const cssAutocomplete=ViewPlugin.fromClass(class{
   constructor(view){this.view=view;}
   update(u){
     if(!u.docChanged)return;
     const view=this.view;const state=view.state;
     const {selection}=state;const head=selection.main.head;
-    const before=state.doc.sliceString(Math.max(0,head-30),head);
+    const before=state.doc.sliceString(Math.max(0,head-60),head);
     const m=before.match(/([\w-]+)\s*:\s*([\w-]*)$/);
     if(!m)return;
     const prop=m[1].toLowerCase();const val=m[2].toLowerCase();
-    if(prop==='display'){
-      const opts=['block','inline','inline-block','flex','grid','none','inline-flex','inline-grid'];
-      const match=opts.filter(o=>o.startsWith(val));
-      if(match.length&&match.length<opts.length){
-        const insert=match[0].slice(val.length);
-        view.dispatch({changes:{from:head,to:head,insert},selection:{anchor:head+insert.length,head:head+insert.length},userEvent:'input.type'});
-      }
+    const opts=CSS_VALUES[prop];
+    if(!opts)return;
+    const match=opts.filter(o=>o.startsWith(val));
+    if(match.length&&match.length<opts.length){
+      const insert=match[0].slice(val.length);
+      view.dispatch({changes:{from:head,to:head,insert},selection:{anchor:head+insert.length,head:head+insert.length},userEvent:'input.type'});
+      return;
     }
   }
 });
@@ -521,6 +689,7 @@ const cssAutocomplete=ViewPlugin.fromClass(class{
 const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '+base(n)}),highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
  (getLinter(kind(n))||[]),keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
  kind(n)==='html'||kind(n)==='xml'?htmlAutoClose:[],
+ kind(n)==='html'||kind(n)==='xml'?htmlAttrAutocomplete:[],
  kind(n)==='css'?cssAutocomplete:[],
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
