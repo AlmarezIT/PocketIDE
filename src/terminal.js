@@ -5,7 +5,7 @@ import pyRunner from './py-runner.py';
 import sqlSrc from './sql-worker.wsrc';
 import luaSrc from './lua-worker.wsrc';
 
-const MAX_CHARS = 1000000;
+const MAX_CHARS = 2000000;
 
 // Where each runtime's files live inside www/ (copied there by scripts/copy-runtimes.mjs).
 const RUNTIME_DIR = { py: 'pyodide/', sql: 'sqljs/', lua: 'lua/' };
@@ -19,13 +19,15 @@ const SOURCES = {
 /* Terminal panel: live output + an input line the running program can read from.
    Languages: js (fresh worker per run) and py / sql / lua (worker kept alive between runs so the
    runtime only loads once; Stop discards it). */
-export function createTerminal({ out, row, input, send, stopBtn, onChange }) {
+export function createTerminal({ out, row, input, send, stopBtn, clearBtn, onChange }) {
   const pool = {};      // lang -> { w, url, ready } for persistent runtimes
   let cur = null;       // { lang, w, url, persistent }
   let total = 0;
   let queue = [];
   let raf = 0;
   let running = false;
+  let history = [];     // command history
+  let histIdx = -1;     // current history position
 
   const notify = () => { if (onChange) onChange(running); };
 
@@ -54,6 +56,13 @@ export function createTerminal({ out, row, input, send, stopBtn, onChange }) {
     total += text.length;
     queue.push([kind, text]);
     if (!raf) raf = requestAnimationFrame(flush);
+  }
+
+  // Strip ANSI escape codes for clean terminal output
+  function stripAnsi(text) {
+    return text.replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '')
+               .replace(/\u001b\].*?\u0007/g, '')
+               .replace(/\u001b\[[0-9;]*[mKHJ]/g, '');
   }
 
   function destroy(e) {
@@ -88,17 +97,45 @@ export function createTerminal({ out, row, input, send, stopBtn, onChange }) {
   function submit() {
     if (!running || !cur) return;
     const v = input.value;
+    if (!v.trim()) return;
     input.value = '';
-    write('in', v + '\n');
+    write('in', '\u00bb ' + v + '\n');
+    // Add to history (avoid duplicates)
+    if (history.length === 0 || history[history.length - 1] !== v) {
+      history.push(v);
+    }
+    histIdx = history.length;
     cur.w.postMessage({ type: 'line', s: v });
     input.focus();
   }
 
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); }
+    // History navigation with Up/Down arrows
+    else if (e.key === 'ArrowUp' && running) {
+      e.preventDefault();
+      if (histIdx > 0) {
+        histIdx--;
+        input.value = history[histIdx];
+      }
+    }
+    else if (e.key === 'ArrowDown' && running) {
+      e.preventDefault();
+      if (histIdx < history.length - 1) {
+        histIdx++;
+        input.value = history[histIdx];
+      } else {
+        histIdx = history.length;
+        input.value = '';
+      }
+    }
+    else if (e.key === 'Escape') {
+      input.value = '';
+    }
   });
   if (send) send.addEventListener('click', submit);
   if (stopBtn) stopBtn.addEventListener('click', stop);
+  if (clearBtn) clearBtn.addEventListener('click', clearOutput);
 
   function clearOutput() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -120,8 +157,8 @@ export function createTerminal({ out, row, input, send, stopBtn, onChange }) {
       if (!cur || cur.w !== w) return;
       const { t, s } = ev.data;
       if (t === 'ready') entry.ready = true;
-      else if (t === 'out') write('out', s);
-      else if (t === 'err') write('err', s);
+      else if (t === 'out') write('out', stripAnsi(s));
+      else if (t === 'err') write('err', stripAnsi(s));
       else if (t === 'in') { write('out', s); input.focus(); }
       else if (t === 'clear') { queue = []; if (raf) { cancelAnimationFrame(raf); raf = 0; } out.textContent = ''; }
       else if (t === 'done') finish('Process finished with exit code ' + (s | 0), !entry.ready);
@@ -176,6 +213,7 @@ export function createTerminal({ out, row, input, send, stopBtn, onChange }) {
     runJS: code => run('js', code),
     showError,
     stop,
+    clearOutput,
     isRunning: () => running,
     languages: () => Object.keys(SOURCES)
   };

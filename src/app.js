@@ -3247,7 +3247,7 @@ async function processSaveQueue(){
 }
 
 // ---- Terminal integration ----
-const Term=createTerminal({out:$('#ro'),row:$('#tin'),input:$('#ti'),send:$('#tsend'),stopBtn:$('#rstop')});
+const Term=createTerminal({out:$('#ro'),row:$('#tin'),input:$('#ti'),send:$('#tsend'),stopBtn:$('#rstop'),clearBtn:$('#rclear')});
 const TERM_LANGS=['js','py','sql','lua'];
 // TypeScript and ES-module syntax (import/export) are converted to plain JS before running.
 function prepareJs(n,code){

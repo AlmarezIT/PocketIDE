@@ -147,6 +147,10 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .rh button{width:26px;height:26px;border-radius:4px;font-size:15px;display:grid;place-items:center;flex:none}
 .rh button svg{width:14px;height:14px}
 #ro{flex:1;overflow:auto;padding:8px 12px;font:12.5px/18px var(--mono);white-space:pre-wrap}
+#ro .t-out{color:var(--fg)}
+#ro .t-err{color:var(--danger)}
+#ro .t-in{color:var(--ac);font-weight:600}
+#ro .t-dim{color:var(--dm);font-style:italic}
 #rf{flex:1;border:0;background:#fff;width:100%}
 .tin{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--pn);border-top:1px solid var(--ln);flex:none}
 .tin input{flex:1;min-width:0;height:34px;padding:0 10px;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:var(--radius-sm);font:13px var(--mono)}
@@ -898,6 +902,7 @@ input.swrange:disabled{cursor:default}
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></symbol>
 <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
+<symbol id="i-clear" viewBox="0 0 24 24"><path d="M3 3h18v2H3zM3 7h18v2H3zM3 11h18v2H3zM3 15h18v2H3zM3 19h18v2H3z"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="2.6"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17.5z"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></symbol>
@@ -1059,7 +1064,7 @@ input.swrange:disabled{cursor:default}
   <div class="recent" id="recent" hidden><div id="recentList"></div></div>
 </div></main>
 <section class="rn" id="rn" aria-label="Run output" hidden>
-  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><span class="rhb"><button id="rstop" type="button" aria-label="Stop program" title="Stop" hidden><svg aria-hidden="true" style="fill:var(--danger);stroke:none"><use href="#i-stop"/></svg></button><button id="rx" aria-label="Close run panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></span></div>
+  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><span class="rhb"><button id="rstop" type="button" aria-label="Stop program" title="Stop" hidden><svg aria-hidden="true" style="fill:var(--danger);stroke:none"><use href="#i-stop"/></svg></button><button id="rclear" type="button" aria-label="Clear output" title="Clear"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-clear"/></svg></button><button id="rx" aria-label="Close run panel"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-close"/></svg></button></span></div>
   <div id="live-preview" hidden>
     <div class="lpbar">
       <span>Live Preview</span>
