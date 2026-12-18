@@ -467,7 +467,14 @@ const keyF=Prec.highest(keymap.of([
   {key:'Alt-ArrowUp',run:moveLineUp},
   {key:'Alt-ArrowDown',run:moveLineDown},
   {key:'Shift-Alt-ArrowDown',run:copyLineDown},
-  {key:'Tab',run:accept}
+  {key:'Tab',run:()=>{
+    const view=window.pcView;
+    if(view){
+      const emmet=view.plugin(emmetExpand);
+      if(emmet&&emmet.expandAtCursor())return true;
+    }
+    return accept(view);
+  }}
 ]));
 // ---- HTML auto-close tags (Phase 3: Web Development) ----
 // When typing ">" after an HTML opening tag, auto-insert the matching close tag.
@@ -665,6 +672,80 @@ const CSS_VALUES={
   'voice-family':['male','female','child'],
   'volume':['silent','x-soft','soft','medium','loud','x-loud']
 };
+// ---- HTML Emmet abbreviations (Phase 3: Web Development) ----
+// Expands abbreviations like:
+//   div.container        → <div class="container"></div>
+//   div#header           → <div id="header"></div>
+//   div.container#header → <div class="container" id="header"></div>
+//   p.text               → <p class="text"></p>
+//   ul>li*3              → <ul><li></li><li></li><li></li></ul>
+//   a.href               → <a href=""></a>
+//   input.text           → <input type="text">
+function expandEmmet(abbr){
+  let rest=abbr;
+  let multiplier=1;
+  const m=rest.match(/\*(\d+)$/);
+  if(m){multiplier=parseInt(m[1],10);rest=rest.slice(0,-m[0].length);}
+  const parts=rest.split('>');
+  let html='';
+  let indent='';
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i];
+    const isChild=i>0;
+    const tagMatch=part.match(/^([a-z][\w:-]*)(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*$/i);
+    if(!tagMatch)return null;
+    let tagName=tagMatch[1];
+    let classes=[],id='';
+    const afterTag=part.slice(tagName.length);
+    const classMatches=afterTag.match(/\.[\w-]+/g)||[];
+    classMatches.forEach(c=>classes.push(c.slice(1)));
+    const idMatch=afterTag.match(/#[\w-]+/);
+    if(idMatch)id=idMatch[0].slice(1);
+    let attrs='';
+    if(classes.length)attrs+=' class="'+classes.join(' ')+'"';
+    if(id)attrs+=' id="'+id+'"';
+    const isVoid=['br','img','input','meta','link','hr','area','base','col','embed','source','track','wbr'].includes(tagName.toLowerCase());
+    const openTag='<'+tagName+attrs+(isVoid?' ':'')+(isVoid?'/':'')+'>';
+    const closeTag=isVoid?'':'</'+tagName+'>';
+    const inner=multiplier>1?Array(multiplier).fill(closeTag?openTag+'\n'+indent+'  '+closeTag:openTag).join('\n'+indent+'  '):(closeTag?openTag+'\n'+indent+'  '+closeTag:openTag);
+    if(isChild){
+      html+='\n'+indent+'  '+openTag+(closeTag?('\n'+indent+'    '+closeTag):'')+'\n'+indent+'  ';
+    }else{
+      html+=inner;
+    }
+  }
+  return html.trim();
+}
+
+// Check if text at cursor looks like an Emmet abbreviation (no spaces, ends with valid chars)
+function isEmmetAbbr(text){
+  return /^[a-z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*(>[a-z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*)*(\*\d+)?$/i.test(text);
+}
+
+const emmetExpand=ViewPlugin.fromClass(class{
+  constructor(view){this.view=view;}
+  expandAtCursor(){
+    const view=this.view;const state=view.state;
+    const {selection}=state;const head=selection.main.head;
+    if(head!==selection.main.to)return false;
+    // Find the start of the current "word" (no spaces)
+    let from=head;
+    const line=state.doc.sliceString(Math.max(0,head-100),head);
+    const m=line.match(/([^\s<>\/"'=]+)$/);
+    if(!m)return false;
+    const abbr=m[1];
+    if(!isEmmetAbbr(abbr))return false;
+    const expanded=expandEmmet(abbr);
+    if(!expanded)return false;
+    const start=head-abbr.length;
+    view.dispatch({
+      changes:{from:start,to:head,insert:expanded},
+      selection:{anchor:start+expanded.length,head:start+expanded.length},
+      userEvent:'input.type'
+    });
+    return true;
+  }
+});
 const cssAutocomplete=ViewPlugin.fromClass(class{
   constructor(view){this.view=view;}
   update(u){
@@ -734,9 +815,11 @@ const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '
  kind(n)==='html'||kind(n)==='xml'?htmlAutoClose:[],
  kind(n)==='html'||kind(n)==='xml'?htmlAttrAutocomplete:[],
  kind(n)==='css'?cssAutocomplete:[],
+ kind(n)==='html'||kind(n)==='xml'?emmetExpand:[],
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
+ window.pcView=view;
 // Big files: do not rebuild the whole document string on every keypress. The live
 // editor state is the source of truth; text is materialised when saving or when a
 // feature (run, share, search) asks for it.
