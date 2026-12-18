@@ -686,45 +686,96 @@ const CSS_VALUES={
 //   ul>li*3              → <ul><li></li><li></li><li></li></ul>
 //   a.href               → <a href=""></a>
 //   input.text           → <input type="text">
+//   ul>li.list-item*5>a  → nested with multiplier and link inside each li
+//   div.container>ul>li*3>a{Click} → deep nesting with multiplier and text
 function expandEmmet(abbr){
-  let rest=abbr;
-  let multiplier=1;
-  const m=rest.match(/\*(\d+)$/);
-  if(m){multiplier=parseInt(m[1],10);rest=rest.slice(0,-m[0].length);}
-  const parts=rest.split('>');
+  // Parse into segments split by '>' (child combinator)
+  const segments=abbr.split('>');
   let html='';
   let indent='';
-  for(let i=0;i<parts.length;i++){
-    const part=parts[i];
-    const isChild=i>0;
-    const tagMatch=part.match(/^([a-z][\w:-]*)(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*$/i);
+
+  for(let si=0;si<segments.length;si++){
+    const seg=segments[si].trim();
+    if(!seg)continue;
+
+    // Parse multiplier: seg*5
+    let segName=seg;
+    let mult=1;
+    const m=segName.match(/\*(\d+)$/);
+    if(m){mult=parseInt(m[1],10);segName=segName.slice(0,-m[0].length);}
+
+    // Parse tag name, classes, id, attributes, text
+    // Format: tag.class1.class2#id[attr="val"][attr2]{text}
+    const tagMatch=segName.match(/^([a-zA-Z][\w:-]*)/);
     if(!tagMatch)return null;
-    let tagName=tagMatch[1];
-    let classes=[],id='';
-    const afterTag=part.slice(tagName.length);
-    const classMatches=afterTag.match(/\.[\w-]+/g)||[];
-    classMatches.forEach(c=>classes.push(c.slice(1)));
-    const idMatch=afterTag.match(/#[\w-]+/);
-    if(idMatch)id=idMatch[0].slice(1);
+    const tagName=tagMatch[1];
+    const rest=segName.slice(tagName.length);
+
+    // Extract attributes [name="value"] or [name]
     let attrs='';
+    let attrMatches=rest.match(/\[([^\]]+)\]/g)||[];
+    attrMatches.forEach(am=>{
+      const inner=am.slice(1,-1);
+      const eq=inner.indexOf('=');
+      if(eq>=0){
+        const name=inner.slice(0,eq).trim();
+        let val=inner.slice(eq+1).trim();
+        if(val.startsWith('"')&&val.endsWith('"'))val=val.slice(1,-1);
+        attrs+=` ${name}="${val}"`;
+      }else{
+        attrs+=` ${inner.trim()}`;
+      }
+    });
+
+    // Extract classes .class1.class2
+    const classMatches=rest.match(/\.[\w-]+/g)||[];
+    const classes=classMatches.map(c=>c.slice(1));
     if(classes.length)attrs+=' class="'+classes.join(' ')+'"';
-    if(id)attrs+=' id="'+id+'"';
+
+    // Extract id #id
+    const idMatch=rest.match(/#[\w-]+/);
+    let id='';
+    if(idMatch){id=idMatch[0].slice(1);attrs+=' id="'+id+'"';}
+
+    // Extract text content {text}
+    let text='';
+    const textMatch=rest.match(/\{([^}]*)\}$/);
+    if(textMatch){text=textMatch[1];}
+
     const isVoid=['br','img','input','meta','link','hr','area','base','col','embed','source','track','wbr'].includes(tagName.toLowerCase());
-    const openTag='<'+tagName+attrs+(isVoid?' ':'')+(isVoid?'/':'')+'>';
+    const selfClose=isVoid?' /':'';
+    const openTag='<'+tagName+attrs+selfClose+'>';
     const closeTag=isVoid?'':'</'+tagName+'>';
-    const inner=multiplier>1?Array(multiplier).fill(closeTag?openTag+'\n'+indent+'  '+closeTag:openTag).join('\n'+indent+'  '):(closeTag?openTag+'\n'+indent+'  '+closeTag:openTag);
-    if(isChild){
-      html+='\n'+indent+'  '+openTag+(closeTag?('\n'+indent+'    '+closeTag):'')+'\n'+indent+'  ';
+
+    // Build the repeated block for this segment
+    let block='';
+    for(let mi=0;mi<mult;mi++){
+      if(mult>1){
+        block+=openTag+(text?'\n'+(si>0?indent:'')+'  '+text:'')+(closeTag?'\n'+(si>0?indent:'')+'  '+closeTag:'')+'\n'+indent+'  ';
+      }else{
+        block+=openTag+(text?text:'')+(closeTag?closeTag:'');
+      }
+    }
+    block=block.replace(/\n+$/,'');
+
+    if(si>0){
+      // Nested child: indent and wrap inside parent
+      html+='\n'+indent+'  '+block.split('\n').map(line=>'  '+line).join('\n');
     }else{
-      html+=inner;
+      html+=block;
+    }
+
+    // Increase indent for deeper nesting
+    if(si<segments.length-1){
+      indent+='  ';
     }
   }
   return html.trim();
 }
 
-// Check if text at cursor looks like an Emmet abbreviation (no spaces, ends with valid chars)
+// Check if text at cursor looks like an Emmet abbreviation
 function isEmmetAbbr(text){
-  return /^[a-z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*(>[a-z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\.[\w-]+)*)*(\*\d+)?$/i.test(text);
+  return /^[a-zA-Z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\[[^\]]+\])*(\{.*\})?(\*\d+)?(>[a-zA-Z][\w:-]*(\.[\w-]+)*(#[\w-]+)?(\[[^\]]+\])*(\{.*\})?(\*\d+)?)*$/i.test(text);
 }
 
 const emmetExpand=ViewPlugin.fromClass(class{
