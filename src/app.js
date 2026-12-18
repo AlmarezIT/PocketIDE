@@ -3248,7 +3248,17 @@ async function processSaveQueue(){
 
 // ---- Terminal integration ----
 const Term=createTerminal({out:$('#ro'),row:$('#tin'),input:$('#ti'),send:$('#tsend'),stopBtn:$('#rstop'),clearBtn:$('#rclear')});
-const TERM_LANGS=['js','py','sql','lua'];
+const TERM_LANGS=['js','ts','tsx','jsx','py','sql','lua'];
+// Terminal settings wiring
+on('#tsetx','click',()=>{$('#tset').hidden=true});
+on('#tsfminus','click',()=>{const v=parseFloat($('#tsfsv').textContent||14);Term.setFontSize(Math.max(8,v-1));$('#tsfsv').textContent=Math.max(8,v-1);});
+on('#tsfplus','click',()=>{const v=parseFloat($('#tsfsv').textContent||14);Term.setFontSize(Math.min(48,v+1));$('#tsfsv').textContent=Math.min(48,v+1);});
+on('#tsfont','change',e=>{Term.setFontFamily(e.target.value);});
+on('#tswrap','change',e=>{Term.setWrap(e.target.checked);});
+on('#tslminus','click',()=>{const v=parseFloat($('#tslsv').textContent||1.4);Term.setLineHeight(Math.max(1,v-0.1));$('#tslsv').textContent=Math.max(1,v-0.1).toFixed(1);});
+on('#tslplus','click',()=>{const v=parseFloat($('#tslsv').textContent||1.4);Term.setLineHeight(Math.min(3,v+0.1));$('#tslsv').textContent=Math.min(3,v+0.1).toFixed(1);});
+on('#rcopy','click',()=>{Term.copyOutput();});
+on('#rtg','click',()=>{$('#tset').hidden=false;});
 // TypeScript and ES-module syntax (import/export) are converted to plain JS before running.
 function prepareJs(n,code){
   const ext=(n||'').split('.').pop().toLowerCase();

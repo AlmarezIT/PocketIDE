@@ -156,6 +156,15 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .tin input{flex:1;min-width:0;height:34px;padding:0 10px;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:var(--radius-sm);font:13px var(--mono)}
 .tin button{height:34px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:12px;flex:none}
 @media (max-width:719px){.tin input,.tin button{height:44px}.tin input{font-size:16px}}
+/* ---- Terminal settings panel ---- */
+.tset{background:var(--pn);border-top:1px solid var(--ln);flex:none}
+.tset-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:var(--pn2);border-bottom:1px solid var(--ln)}
+.tset-bar button{background:transparent;border:none;color:var(--dm);cursor:pointer;font-size:14px}
+.tsrow{display:flex;align-items:center;gap:8px;padding:6px 12px}
+.tsrow label{width:90px;font-size:12.5px;color:var(--dm)}
+.tsrow button{width:34px;height:30px;border-radius:4px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:12px;cursor:pointer}
+.tsrow input{flex:1;height:30px;border-radius:4px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:13px;padding:0 8px}
+.tsrow select{flex:1;height:30px;border-radius:4px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);font-size:12px;padding:0 8px}
 /* ---- SQL Workspace panel ---- */
 .sqltoolbar{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln);scrollbar-width:none}
 .sqltoolbar::-webkit-scrollbar{display:none}
@@ -917,6 +926,7 @@ input.swrange:disabled{cursor:default}
 <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 14V3M7.5 7.5 12 3l4.5 4.5"/><path d="M4.5 15v4.5h15V15"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><path d="M16,1H4C2.9,2.9 2,4 2,6V18c0,1.1,0.9,2,2,2h12c1.1,0 2-0.9,2-2V8C22,6.9 21.1,6 20,6H9V4H6V4H4C2.9,4 2,4.9 2,6V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V8C22,6.9 21.1,6 20,6H10V4H10V2H4V2C2.9,2 2,2.9 2,4V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H10V4H10V2H4V2C2.9,2 2,2.9 2,4V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H10V4H10V2H4V2C2.9,2 2,2.9 2,4V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H10V4H10V2H4V2C2.9,2 2,2.9 2,4V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H10V4H10V2H4V2C2.9,2 2,2.9 2,4V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H10V4H10V2H4V2C2.9,2 2,2.9 2,4Z"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/></symbol>
 <symbol id="i-theme" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
@@ -1064,7 +1074,7 @@ input.swrange:disabled{cursor:default}
   <div class="recent" id="recent" hidden><div id="recentList"></div></div>
 </div></main>
 <section class="rn" id="rn" aria-label="Run output" hidden>
-  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><span class="rhb"><button id="rstop" type="button" aria-label="Stop program" title="Stop" hidden><svg aria-hidden="true" style="fill:var(--danger);stroke:none"><use href="#i-stop"/></svg></button><button id="rclear" type="button" aria-label="Clear output" title="Clear"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-clear"/></svg></button><button id="rx" aria-label="Close run panel"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-close"/></svg></button></span></div>
+  <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><span class="rhb"><button id="rstop" type="button" aria-label="Stop program" title="Stop" hidden><svg aria-hidden="true" style="fill:var(--danger);stroke:none"><use href="#i-stop"/></svg></button><button id="rclear" type="button" aria-label="Clear output" title="Clear"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-clear"/></svg></button><button id="rcopy" type="button" aria-label="Copy output" title="Copy output"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-copy"/></svg></button><button id="rtg" type="button" aria-label="Terminal settings" title="Terminal settings"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-gear"/></svg></button><button id="rx" aria-label="Close run panel"><svg aria-hidden="true" style="fill:var(--dm);stroke:none"><use href="#i-close"/></svg></button></span></div>
   <div id="live-preview" hidden>
     <div class="lpbar">
       <span>Live Preview</span>
@@ -1080,6 +1090,13 @@ input.swrange:disabled{cursor:default}
     <span class="tpr" aria-hidden="true">&gt;</span>
     <input id="ti" type="text" inputmode="text" enterkeyhint="send" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type here, then press Enter" aria-label="Program input">
     <button id="tsend" type="button">Enter</button>
+  </div>
+  <div class="tset" id="tset" hidden>
+    <div class="tset-bar"><span>Terminal Settings</span><button id="tsetx" type="button"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="tsrow"><label>Font size</span><button id="tsfminus" type="button">−</button><output id="tsfsv">14</output><button id="tsfplus" type="button">+</button></div>
+    <div class="tsrow"><label>Font family</span><select id="tsfont"><option value="monospace">Monospace</option><option value="monospace,monospace">Monospace (serif)</option><option value="Courier New,Courier,monospace">Courier New</option></select></div>
+    <div class="tsrow"><label>Word wrap</span><input type="checkbox" id="tswrap"></label>
+    <div class="tsrow"><label>Line height</span><button id="tslminus" type="button">−</button><output id="tslsv">1.4</output><button id="tslplus" type="button">+</button></div>
   </div>
   <iframe id="rf" sandbox="allow-scripts" title="HTML preview" hidden></iframe>
 </section>

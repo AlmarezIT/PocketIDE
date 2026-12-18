@@ -65,6 +65,25 @@ export function createTerminal({ out, row, input, send, stopBtn, clearBtn, onCha
                .replace(/\u001b\[[0-9;]*[mKHJ]/g, '');
   }
 
+  // Terminal settings
+  let tFontSize = 14;
+  let tFontFamily = 'monospace';
+  let tWrap = false;
+  let tLineHeight = 1.4;
+
+  function applyFontSize() {
+    out.style.fontSize = tFontSize + 'px';
+  }
+  function applyFontFamily() {
+    out.style.fontFamily = tFontFamily;
+  }
+  function applyWrap() {
+    out.style.whiteSpace = tWrap ? 'pre-wrap' : 'pre';
+  }
+  function applyLineHeight() {
+    out.style.lineHeight = tLineHeight;
+  }
+
   function destroy(e) {
     try { e.w.terminate(); } catch (_) {}
     if (e.url) URL.revokeObjectURL(e.url);
@@ -214,6 +233,23 @@ export function createTerminal({ out, row, input, send, stopBtn, clearBtn, onCha
     showError,
     stop,
     clearOutput,
+    setFontSize: s => { tFontSize = Math.max(8, Math.min(48, s)); applyFontSize(); },
+    setFontFamily: f => { tFontFamily = f; applyFontFamily(); },
+    setWrap: w => { tWrap = !!w; applyWrap(); },
+    setLineHeight: h => { tLineHeight = parseFloat(h) || 1.4; applyLineHeight(); },
+    copyOutput: () => {
+      const text = out.textContent || out.innerText || '';
+      navigator.clipboard.writeText(text).catch(() => {
+        // Fallback for older browsers
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      });
+      return text;
+    },
     isRunning: () => running,
     languages: () => Object.keys(SOURCES)
   };
