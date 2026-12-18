@@ -1,9 +1,10 @@
 // Linting (error detection while typing) for ALL supported languages
 // Uses CodeMirror 6 linter() extension
 import {linter} from '@codemirror/lint';
+import {EditorState} from '@codemirror/state';
 
 // JavaScript/TypeScript linter - syntax errors, unused vars, missing semicolons
-export const jsLint = linter(view => {
+const jsLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   try { new Function(text); }
@@ -19,10 +20,15 @@ export const jsLint = linter(view => {
   const lines = text.split('\n');
   lines.forEach((line, i) => {
     const unusedVar = line.match(/\b(var|let|const)\s+(\w+)\s*[=;]/);
-    if (unusedVar && !text.includes(unusedVar[2] + '(') && !new RegExp(`\\.${unusedVar[2]}\\b`).test(text)) {
-      const from = view.state.doc.line(i + 1).from + line.indexOf(unusedVar[2]);
-      const to = from + unusedVar[2].length;
-      diagnostics.push({ from, to, severity: 'warning', message: `Unused variable: ${unusedVar[2]}` });
+    if (unusedVar) {
+      const name = unusedVar[2];
+      const useRe = new RegExp('(^|[^A-Za-z0-9_$])' + name.replace(/\$/g, '\\$') + '(?![A-Za-z0-9_$])', 'g');
+      const uses = (text.match(useRe) || []).length;
+      if (uses <= 1) {
+        const from = view.state.doc.line(i + 1).from + line.indexOf(name);
+        const to = from + name.length;
+        diagnostics.push({ from, to, severity: 'warning', message: `Unused variable: ${name}` });
+      }
     }
     if (line.trim() && !/^[}\]{};,]/.test(line.trim()) && !/[;{}]$/.test(line.trim()) && !/^\s*\/\//.test(line) && !/^\s*\*/.test(line) && !/^\s*@/.test(line)) {
       const from = view.state.doc.line(i + 1).to - 1;
@@ -31,10 +37,10 @@ export const jsLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Python linter - basic syntax
-export const pythonLint = linter(view => {
+const pythonLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const lines = text.split('\n');
@@ -51,10 +57,10 @@ export const pythonLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Java linter
-export const javaLint = linter(view => {
+const javaLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const lines = text.split('\n');
@@ -70,10 +76,10 @@ export const javaLint = linter(view => {
   for (let i = 0; i < text.length; i++) { if (text[i] === '{') braceCount++; else if (text[i] === '}') braceCount--; }
   if (braceCount !== 0) diagnostics.push({ from: 0, to: text.length, severity: 'error', message: `Unbalanced braces: ${braceCount > 0 ? 'missing' : 'extra'} ${Math.abs(braceCount)} }` });
   return diagnostics;
-});
+};
 
 // C/C++ linter
-export const cppLint = linter(view => {
+const cppLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
@@ -89,10 +95,10 @@ export const cppLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // C# linter
-export const csharpLint = linter(view => {
+const csharpLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
@@ -108,10 +114,10 @@ export const csharpLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Rust linter
-export const rustLint = linter(view => {
+const rustLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
@@ -127,20 +133,20 @@ export const rustLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Go linter
-export const goLint = linter(view => {
+const goLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
   for (let i = 0; i < text.length; i++) { if (text[i] === '{') braceCount++; else if (text[i] === '}') braceCount--; }
   if (braceCount !== 0) diagnostics.push({ from: 0, to: text.length, severity: 'error', message: `Unbalanced braces: ${Math.abs(braceCount)} ${braceCount > 0 ? 'missing' : 'extra'} }` });
   return diagnostics;
-});
+};
 
 // PHP linter
-export const phpLint = linter(view => {
+const phpLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
@@ -156,10 +162,10 @@ export const phpLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Kotlin linter
-export const kotlinLint = linter(view => {
+const kotlinLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   let braceCount = 0;
@@ -175,10 +181,10 @@ export const kotlinLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // HTML linter - tag matching, alt attributes
-export const htmlLint = linter(view => {
+const htmlLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const stack = [];
@@ -201,10 +207,10 @@ export const htmlLint = linter(view => {
     if (!match[0].includes('alt=')) diagnostics.push({ from: match.index, to: match.index + match[0].length, severity: 'warning', message: 'Missing alt attribute on <img>' });
   }
   return diagnostics;
-});
+};
 
 // CSS linter
-export const cssLint = linter(view => {
+const cssLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const knownProperties = new Set(['color','background','background-color','border','margin','padding','width','height','display','position','top','left','right','bottom','font-size','font-weight','font-family','text-align','line-height','opacity','transform','transition','flex','grid','gap','justify-content','align-items','overflow','z-index','box-shadow','border-radius','cursor','visibility','white-space','text-decoration']);
@@ -228,10 +234,10 @@ export const cssLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // JSON linter - syntax validation
-export const jsonLint = linter(view => {
+const jsonLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   try { JSON.parse(text); }
@@ -247,10 +253,10 @@ export const jsonLint = linter(view => {
     }
   }
   return diagnostics;
-});
+};
 
 // SQL linter
-export const sqlLint = linter(view => {
+const sqlLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const lines = text.split('\n');
@@ -263,10 +269,10 @@ export const sqlLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // Markdown linter
-export const mdLint = linter(view => {
+const mdLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
@@ -279,10 +285,10 @@ export const mdLint = linter(view => {
     }
   }
   return diagnostics;
-});
+};
 
 // YAML linter
-export const yamlLint = linter(view => {
+const yamlLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const lines = text.split('\n');
@@ -293,10 +299,10 @@ export const yamlLint = linter(view => {
     }
   });
   return diagnostics;
-});
+};
 
 // XML linter
-export const xmlLint = linter(view => {
+const xmlLintFn = view => {
   const text = view.state.doc.toString();
   const diagnostics = [];
   const stack = [];
@@ -315,29 +321,40 @@ export const xmlLint = linter(view => {
   }
   stack.forEach(tag => diagnostics.push({ from: text.length, to: text.length, severity: 'error', message: `Unclosed tag: <${tag}>` }));
   return diagnostics;
-});
+};
 
-// Get linter for file type
+
+// Raw diagnostic functions (view -> [{from,to,severity,message}]) and a helper
+// the Problems panel uses to lint file text without a live EditorView.
+const RAW_LINTERS = {
+  js: jsLintFn, ts: jsLintFn, jsx: jsLintFn, tsx: jsLintFn,
+  py: pythonLintFn, java: javaLintFn,
+  cpp: cppLintFn, c: cppLintFn, h: cppLintFn, hpp: cppLintFn,
+  cs: csharpLintFn, rs: rustLintFn, go: goLintFn, php: phpLintFn, kt: kotlinLintFn,
+  html: htmlLintFn, css: cssLintFn, json: jsonLintFn, sql: sqlLintFn, md: mdLintFn,
+  yaml: yamlLintFn, xml: xmlLintFn
+};
+export const lintText = (kind, text) => {
+  const fn = RAW_LINTERS[kind];
+  if (!fn) return [];
+  try {
+    const state = EditorState.create({doc: text});
+    const out = fn({state});
+    return Array.isArray(out) ? out : [];
+  } catch (e) {
+    return [];
+  }
+};
+
+// Get linter for file type (CodeMirror extension)
+const EXT_CACHE = new Map();
 export const getLinter = kind => {
-  if (kind === 'js' || kind === 'ts' || kind === 'jsx' || kind === 'tsx') return jsLint;
-  if (kind === 'py') return pythonLint;
-  if (kind === 'java') return javaLint;
-  if (kind === 'cpp' || kind === 'c' || kind === 'h' || kind === 'hpp') return cppLint;
-  if (kind === 'cs') return csharpLint;
-  if (kind === 'rs') return rustLint;
-  if (kind === 'go') return goLint;
-  if (kind === 'php') return phpLint;
-  if (kind === 'kt') return kotlinLint;
-  if (kind === 'html') return htmlLint;
-  if (kind === 'css') return cssLint;
-  if (kind === 'json') return jsonLint;
-  if (kind === 'sql') return sqlLint;
-  if (kind === 'md') return mdLint;
-  if (kind === 'yaml') return yamlLint;
-  if (kind === 'xml') return xmlLint;
-  if (kind === 'rs') return rustLint;
-  if (kind === 'go') return goLint;
-  if (kind === 'php') return phpLint;
-  if (kind === 'kt') return kotlinLint;
-  return null;
+  const fn = RAW_LINTERS[kind];
+  if (!fn) return null;
+  let ext = EXT_CACHE.get(fn);
+  if (!ext) {
+    ext = linter(fn);
+    EXT_CACHE.set(fn, ext);
+  }
+  return ext;
 };

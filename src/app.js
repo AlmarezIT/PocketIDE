@@ -6,7 +6,7 @@ import {defaultKeymap,history,historyKeymap,undo,redo,indentWithTab,toggleCommen
 import {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,codeFolding,syntaxTree} from '@codemirror/language';
 import {closeBrackets,closeBracketsKeymap,autocompletion,completionKeymap} from '@codemirror/autocomplete';
 import {search,highlightSelectionMatches,setSearchQuery,SearchQuery,findNext,findPrevious,replaceNext,replaceAll,getSearchQuery} from '@codemirror/search';
-import {lint, linter} from '@codemirror/lint';
+import {linter} from '@codemirror/lint';
 import {tags as t} from '@lezer/highlight';
 import {javascript} from '@codemirror/lang-javascript';
 import {python} from '@codemirror/lang-python';
@@ -32,10 +32,12 @@ import {TEMPLATES,templateFiles,suggestName} from './templates.js';
 import {isFormFile,newForm,serializeForm,generateJava,javaPathFor,classNameFromFormPath} from './swing.js';
 import {createDesigner} from './designer.js';
 import { convertJavaToForm } from './converter.mjs';
-import { getLinter } from './lint.mjs';
+import { getLinter, lintText } from './lint.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
+const $$=s=>Array.from(document.querySelectorAll(s));
+const on=(sel,ev,fn)=>{const e=typeof sel==='string'?$(sel):sel;if(e)e.addEventListener(ev,fn);return e};
 const EXT={js:'js',mjs:'js',jsx:'js',ts:'js',tsx:'js',py:'py',html:'html',htm:'html',css:'css',json:'json',md:'md',java:'java',kt:'kt',kts:'kt',c:'cpp',h:'cpp',cpp:'cpp',cc:'cpp',hpp:'cpp',cs:'cs',rs:'rs',go:'go',php:'php',sql:'sql',yml:'yaml',yaml:'yaml',xml:'xml',svg:'xml'};
 const LG={js:'JavaScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',md:'Markdown',java:'Java',kt:'Kotlin',cpp:'C/C++',cs:'C#',rs:'Rust',go:'Go',php:'PHP',sql:'SQL',yaml:'YAML',xml:'XML',form:'Swing Form',txt:'Plain text'};
 const kind=n=>isFormFile(n)?'form':(EXT[(n||'').split('.').pop().toLowerCase()]||'txt');
@@ -86,8 +88,8 @@ const dirOf=p=>p&&p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 
 const toast=m=>{const e=$('#to');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},2200)};
 const banner=(msg,label,fn)=>{$('#bt').textContent=msg;$('#bb').textContent=label;$('#bn').hidden=false;bnRun=fn};
-$('#bb').onclick=()=>{$('#bn').hidden=true;const f=bnRun;bnRun=null;if(f)f()};
-$('#bx').onclick=()=>{$('#bn').hidden=true;bnRun=null};
+on('#bb','click',()=>{$('#bn').hidden=true;const f=bnRun;bnRun=null;if(f)f()});
+on('#bx','click',()=>{$('#bn').hidden=true;bnRun=null});
 
 // Share/export files go through the cache directory; workspace files live in the
 // folder the user picked, so nothing is copied into app storage.
@@ -158,6 +160,9 @@ function resetWorkspace(){
   $('#bn').hidden=true;bnRun=null;
   $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;$('#np').hidden=true;
   $('#designer').hidden=true;$('#ed').hidden=false;$('#recent').hidden=true;
+  try{LivePreview.stop()}catch(e){}
+  try{closeSheet();setActiveSheet(null)}catch(e){}
+  const pc=$('#hdrProblemsCount');if(pc){pc.hidden=true;pc.textContent='0'}
 }
 
 async function mount(root){
@@ -277,7 +282,7 @@ const keyF=Prec.highest(keymap.of([
   {key:'Tab',run:accept}
 ]));
 const ext=n=>[keyF,EditorView.contentAttributes.of({'aria-label':'Code editor: '+base(n)}),highlightActiveLine(),drawSelection(),history(),indentOnInput(),bracketMatching(),closeBrackets(),autocompletion(),highlightSelectionMatches(),search(),searchHi,codeFolding(),syntaxHighlighting(hs),theme,cfgC.of(cfgExt()),gutC.of(gutExt()),sgF,
- linter(getLinter(kind(n))),keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
+ (getLinter(kind(n))||[]),keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...foldKeymap,...completionKeymap,indentWithTab]),(LANG[kind(n)]||(()=>[]))(),
  EditorView.updateListener.of(u=>{if(u.docChanged&&S.active){if(!V.dirty.has(S.active)){V.dirty.add(S.active);tabState()}sv()}if(u.selectionSet||u.docChanged)status(u.state)})];
 const empty=()=>EditorState.create({doc:'',extensions:[theme,EditorState.readOnly.of(true),EditorView.editable.of(false),EditorView.contentAttributes.of({'aria-label':'Code editor, no file open'}),placeholder(V.mode==='folder'?'Select a file from the Project drawer, or create one.':'No folder open. Use Open folder… to choose a folder on your phone.')]});
 const view=new EditorView({parent:$('#ed'),state:empty()});
@@ -291,10 +296,12 @@ const docText=n=>{
   const st=cache[n];
   return st?st.doc.toString():(S.files[n]!==undefined?S.files[n]:'');
 };
+let probTmr;
 const sv=()=>{
   clearTimeout(tmr);const n=S.active;if(n==null)return;
   const big=view.state.doc.length>200000;
   tmr=setTimeout(()=>wr(n),big?1200:400);
+  clearTimeout(probTmr);probTmr=setTimeout(()=>{try{updateProblemCount()}catch(e){}},350);
 };
 async function wr(n){
   if(isFormFile(n)&&!rawForms.has(n)){
@@ -387,6 +394,7 @@ function load(){
     }else view.setState(empty());
   }
   tabs();tree();status();renderKeys();renderRecent();savePref();syncDesignerStatus();
+  syncHeader();updateRunFloat();updateProblemCount();
 }
 function ins(s,back){
   if(!S.active)return;view.focus();const r=view.state.selection.main;
@@ -428,11 +436,11 @@ function renderNav(){
   parts.forEach((s,i)=>{acc=npath(acc,s);seg(s,acc,i===parts.length-1)});
 }
 function saveState(){
-  const s=$('#sbsave');if(!s)return;
-  s.hidden=S.active==null;
   const d=S.active!=null&&V.dirty.has(S.active);
-  s.textContent=d?'Unsaved':'Saved';
-  s.classList.toggle('dirty',d);
+  const s=$('#sbsave');
+  if(s){s.hidden=S.active==null;s.textContent=d?'Unsaved':'Saved';s.classList.toggle('dirty',d)}
+  const hs=$('#hdrSavedStatus');
+  if(hs){hs.hidden=false;hs.textContent=S.active==null?'Ready':(d?'Unsaved':'Saved');hs.style.color=S.active==null?'var(--dm)':(d?'var(--ac)':'var(--ok)')}
 }
 // ---- tabs ----
 function tabs(){
@@ -460,6 +468,7 @@ function tabs(){
   renderNav();saveState();
   $('#sblang').textContent=S.active?LG[kind(S.active)]:'';
   $('#sbind').textContent=ED.tab+' spaces';
+  syncHeader();
 }
 function tabState(){
   document.querySelectorAll('#tabs .tab').forEach((d,i)=>{
@@ -472,25 +481,27 @@ function tabState(){
 
 // ---- project tree ----
 function syncModeUI(){
-  const on=V.mode==='folder';
-  const hasFile=on&&S.active!=null;
-  $('#emp').hidden=on;
-  $('#wname').textContent=on?V.root.name:'No folder open';
-  $('#croot').textContent=on?V.root.name:'Pocket Code';
-  $('#sbfn').textContent=on?V.root.name:'No folder';
-  $('#rrun').disabled=!hasFile;
-  $('#pnew').disabled=!on;
-  for(const id of ['#clf','#npb','#nb','#nfd','#ib','#izb','#ezb','#glb','#gfb','#ffb'])$(id).hidden=!on;
-  for(const id of ['#dcreate','#dnav','#dtransfer']){const g=$(id);if(g)g.hidden=!on}
-  $('#sb').hidden=!hasFile;
-  $('#findb').hidden=!hasFile||!!(designer&&designer.isActive());
-  $('#runb').hidden=!hasFile;
+  const inFolder=V.mode==='folder';
+  const hasFile=inFolder&&S.active!=null;
+  const emp=$('#emp');if(emp)emp.hidden=inFolder;
+  const wn=$('#wname');if(wn)wn.textContent=inFolder?V.root.name:'No folder open';
+  const sbfn=$('#sbfn');if(sbfn)sbfn.textContent=inFolder?V.root.name:'No folder';
+  const rr=$('#rrun');if(rr)rr.disabled=!hasFile;
+  const pn=$('#pnew');if(pn)pn.disabled=!inFolder;
+  for(const id of ['#clf','#npb','#nb','#nfd','#ib','#izb','#iswb','#ezb','#glb','#gfb','#ffb']){const e=$(id);if(e)e.hidden=!inFolder}
+  for(const id of ['#dcreate','#dnav','#dtransfer']){const g=$(id);if(g)g.hidden=!inFolder}
+  const sb=$('#sb');if(sb)sb.hidden=!hasFile;
   const showDsg=hasFile&&(kind(S.active)==='java'||kind(S.active)==='form');
-  $('#dsg').hidden=!showDsg;
-  $('#rdsg').hidden=!showDsg;
-  $('#dsg').classList.toggle('on',!!(designer&&designer.isActive()));
-  if(!on)$('#nf').hidden=true;
+  const dsg=$('#dsg'),rdsg=$('#rdsg');
+  if(dsg)dsg.hidden=!showDsg;
+  if(rdsg)rdsg.hidden=!showDsg;
+  const activeDsg=!!(designer&&designer.isActive());
+  if(dsg)dsg.classList.toggle('on',activeDsg);
+  if(rdsg)rdsg.classList.toggle('on',activeDsg);
+  const nf=$('#nf');if(nf&&!inFolder)nf.hidden=true;
+  if(!inFolder&&dsg)dsg.hidden=true;
   renderNav();
+  syncHeader();
 }
 
 function tree(){
@@ -547,15 +558,20 @@ function closeF(n){
   if(n===S.active&&isFormFile(n)&&!rawForms.has(n)&&designer&&designer.activePath()===n)designer.flush();
   const i=S.open.indexOf(n);S.open.splice(i,1);
   if(S.active===n)S.active=S.open[Math.min(i,S.open.length-1)]||null;
+  if(LivePreview.isLive()&&!S.open.includes(LivePreview.current())){LivePreview.stop();const rn=$('#rn');if(rn)rn.hidden=true}
   load();
 }
 const isWide=()=>matchMedia('(min-width:720px)').matches;
 function syncMenu(){
-  const m=$('#menu'),open=isWide()?!document.body.classList.contains('noside'):document.body.classList.contains('o');
-  m.setAttribute('aria-label',isWide()?(open?'Hide project files':'Show project files'):'Open project files');
-  m.setAttribute('aria-expanded',open?'true':'false');
+  const m=$('#hdr-menu');
+  const open=isWide()?!document.body.classList.contains('noside'):document.body.classList.contains('o');
+  if(m){
+    m.setAttribute('aria-label',isWide()?(open?'Hide project files':'Show project files'):'Open project files');
+    m.setAttribute('aria-expanded',open?'true':'false');
+  }
   const rp=$('#rproj');
   if(rp){rp.classList.toggle('on',open);rp.setAttribute('aria-expanded',open?'true':'false')}
+  const scrim=$('#scrim');if(scrim)scrim.setAttribute('aria-hidden',open?'false':'true');
 }
 function drawer(o){
   if(isWide()){
@@ -563,7 +579,7 @@ function drawer(o){
     tree();
     return;
   }
-  document.body.classList.toggle('o',!!o);syncMenu();if(o)tree();
+  document.body.classList.toggle('o',!!o);syncMenu();if(o){tree();setActiveSheet('files')}else if(activeSheet==='files')setActiveSheet(null);
 }
 function toggleSidebar(){
   if(isWide()){
@@ -571,24 +587,13 @@ function toggleSidebar(){
     if(!document.body.classList.contains('noside'))tree();
   }else drawer(document.body.classList.contains('o')?0:1);
 }
-$('#hdr-menu').onclick = () => toggleSidebar();
-$('#scrim').onclick = () => drawer(0);
-$('#hdrMore').onclick = () => openPalette();
-$('#hdrProjSwitch').onclick = () => toggleHdrProjSwitch();
-$('#hdrFind').onclick = () => openFindFiles(false);
-$('#hdrRun').onclick = () => {
-  if (S.active && kind(S.active) === 'html') {
-    runDropdownOpen = !runDropdownOpen;
-    $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
-    $('#runDropdown').classList.toggle('show', runDropdownOpen);
-  } else {
-    run();
-  }
-};
 matchMedia('(min-width:720px)').addEventListener('change', () => {
   document.body.classList.remove('o');
   syncMenu();
   tree();
+  syncHeader();
+  updateBottomBarVisibility();
+  updateKeyboardState();
 });
 
 // ---- folder picker + folder lifecycle ----
@@ -611,8 +616,8 @@ async function closeFolder(){
   resetWorkspace();
   load();
 }
-$('#of').onclick=pickFolder;$('#of2').onclick=pickFolder;
-$('#clf').onclick=()=>sheet('Close folder?',[{label:'Close folder',danger:true,run:closeFolder}]);
+on('#of','click',pickFolder);on('#of2','click',pickFolder);
+on('#clf','click',()=>sheet('Close folder?',[{label:'Close folder',danger:true,run:closeFolder}]));
 
 // ---- new project ----
 let npSel='html',npBusy=false;
@@ -721,28 +726,36 @@ async function createProject(){
   }
 }
 
-$('#npb').onclick=openNewProject;
-$('#npx').onclick=closeNewProject;
-$('#npc').onclick=createProject;
-$('#npn').onkeydown=e=>{
+on('#npb','click',openNewProject);
+on('#npx','click',closeNewProject);
+on('#npc','click',createProject);
+on('#npn','keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();createProject()}
   else if(e.key==='Escape')closeNewProject();
-};
+});
 
 // ---- file/folder actions ----
 function sheet(title,items){
+  if(!$('#sh')||!$('#si'))return;
   $('#st').textContent=title;
   const b=$('#si');b.innerHTML='';
   for(const it of items){
-    const x=document.createElement('button');x.textContent=it.label;
+    const x=document.createElement('button');x.type='button';
+    const sp=document.createElement('span');sp.className='stext';sp.textContent=it.label;x.appendChild(sp);
     if(it.danger)x.className='dgr';
     x.onclick=()=>{closeSheet();if(it.run)it.run()};
     b.appendChild(x);
   }
-  $('#ss').hidden=false;$('#sh').hidden=false;
+  const ss=$('#ss');if(ss){ss.hidden=false;ss.setAttribute('aria-hidden','false');}
+  $('#sh').hidden=false;
 }
-function closeSheet(){$('#ss').hidden=true;$('#sh').hidden=true}
-$('#ss').onclick=closeSheet;
+function closeSheet(){
+  const sh=$('#sh'),ss=$('#ss');
+  if(sh)sh.hidden=true;
+  if(ss){ss.hidden=true;ss.setAttribute('aria-hidden','true');}
+  if(typeof activeSheet!=='undefined'&&activeSheet&&activeSheet!=='files')setActiveSheet(null);
+}
+on('#ss','click',()=>closeSheet());
 
 function prompt2(title,value){
   return new Promise(res=>{
@@ -915,8 +928,8 @@ async function copyNode(n,destParent,name){
 }
 
 // ---- new file via drawer input ----
-$('#nb').onclick=()=>{const i=$('#nf');i.hidden=false;i.value='';i.focus()};
-$('#nf').onkeydown=async e=>{
+on('#nb','click',()=>{const i=$('#nf');i.hidden=false;i.value='';i.focus()});
+on('#nf','keydown',async e=>{
   if(e.key!=='Enter')return;
   const name=e.target.value.trim().replace(/[\/\\]/g,'');if(!name)return;
   e.target.hidden=true;
@@ -931,12 +944,12 @@ $('#nf').onkeydown=async e=>{
     }
     drawer(0);
   }catch(err){toast('Could not create file')}
-};
-$('#nfd').onclick=()=>newHere('',true);
+});
+on('#nfd','click',()=>newHere('',true));
 
 // ---- import / export ----
-$('#ib').onclick=()=>$('#if').click();
-$('#if').onchange=async e=>{
+on('#ib','click',()=>$('#if').click());
+on('#if','change',async e=>{
   const fs=[...e.target.files];let first=null;
   for(const f of fs){
     const data=await f.text();
@@ -952,9 +965,9 @@ $('#if').onchange=async e=>{
   }
   e.target.value='';invalidateIndex();
   if(first){await openF(first);drawer(0)}else tree();
-};
+});
 
-$('#sb').onclick=async()=>{
+on('#sb','click',async()=>{
   const n=S.active;if(!n)return;
   const text=docText(n);S.files[n]=text;
   try{
@@ -965,10 +978,10 @@ $('#sb').onclick=async()=>{
   }catch(e){
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=base(n);a.click();
   }
-};
+});
 
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
-$('#ezb').onclick=exportZip;
+on('#ezb','click',exportZip);
 async function exportZip(){
   drawer(0);
   try{
@@ -988,8 +1001,8 @@ async function exportZip(){
     await Share.share({title:'pocket-project.zip',files:[uri]});
   }catch(e){toast('Export failed')}
 }
-$('#izb').onclick=()=>$('#iz').click();
-$('#iz').onchange=async e=>{
+on('#izb','click',()=>$('#iz').click());
+on('#iz','change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
     const entries=unzipSync(new Uint8Array(await f.arrayBuffer()));
@@ -1020,11 +1033,11 @@ $('#iz').onchange=async e=>{
     await loadKids('');
     tree();toast('Imported zip');
   }catch(err){toast('Import failed')}
-};
+});
 
 // ---- Swing (.java) importer ----
-$('#iswb').onclick=()=>$('#isw').click();
-$('#isw').onchange=async e=>{
+on('#iswb','click',()=>$('#isw').click());
+on('#isw','change',async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   if(V.mode!=='folder'){toast('Open a folder first');return}
   let imported=0,skipped=0,comps=0,acts=0;
@@ -1057,7 +1070,7 @@ $('#isw').onchange=async e=>{
   }else{
     toast('No files imported');
   }
-};
+});
 
 // ---- external changes ----
 async function checkDisk(){
@@ -1081,11 +1094,12 @@ async function reloadDisk(path){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDisk()});
 
 // ---- theme ----
-$('#tg').onclick=()=>{
+function toggleTheme(){
   const r=document.documentElement,c=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   r.dataset.theme=c==='dark'?'light':'dark';
   try{localStorage.setItem('pocketcode1t',r.dataset.theme)}catch(e){}
-};
+}
+on('#tg','click',toggleTheme);
 try{const th=localStorage.getItem('pocketcode1t');if(th)document.documentElement.dataset.theme=th}catch(e){}
 
 // ---- key bar ----
@@ -1122,7 +1136,7 @@ function renderKeys(){
     box.appendChild(e);
   }
 }
-$('#keys').onpointerdown=e=>e.preventDefault();
+on('#keys','pointerdown',e=>e.preventDefault());
 let kbLang='txt',kbBack=false;
 function renderKB(){
   $('#kbl').textContent=LG[kbLang]||LG.txt;
@@ -1153,10 +1167,10 @@ function closeKeyBar(){
   $('#kb').hidden=true;
   if(kbBack){syncSettings();$('#es').hidden=false}
 }
-$('#kbb').onclick=()=>openKeyBar(true);
-$('#kbx').onclick=closeKeyBar;
-$('#kbsel').onchange=()=>{kbLang=$('#kbsel').value;renderKB()};
-$('#kbrst').onclick=()=>{delete kbStore[kbLang];kbSave();renderKB();renderKeys()};
+$$('#kbb').forEach(el=>el.addEventListener('click',()=>openKeyBar(true)));
+on('#kbx','click',closeKeyBar);
+on('#kbsel','change',()=>{kbLang=$('#kbsel').value;renderKB()});
+on('#kbrst','click',()=>{delete kbStore[kbLang];kbSave();renderKB();renderKeys()});
 
 // ---- command palette ----
 const modName=/Mac|iPhone|iPad/.test(navigator.platform||'')?'⌘':'Ctrl';
@@ -1170,7 +1184,7 @@ function paletteCommands(){
       {label:'Close tab',hint:modName+'+W',run:()=>{if(S.active!=null)closeF(S.active)}},
       {label:'Find in file…',hint:modName+'+F',run:findOpen},
       {label:'Go to line…',hint:modName+'+G',run:goLine},
-      {label:'Run file',run:()=>$('#runb').click()},
+      {label:'Run file',run:()=>run()},
       {label:'Share current file…',run:()=>$('#sb').click()}
     );
     if(kind(S.active)==='java')list.push({label:'Design UI',keywords:'swing form windowbuilder designer gui',run:designerAction});
@@ -1241,14 +1255,14 @@ function openPalette(){
 }
 function closePalette(){ $('#cp').hidden=true;cpHits=[];cpRows=[];$('#cpq').blur(); }
 function runPalette(c){ if(!c)return; closePalette();c.run(); }
-$('#cpb').onclick=openPalette;$('#cpx').onclick=closePalette;
-$('#cpq').oninput=()=>{cpSel=0;renderPalette()};
-$('#cpq').onkeydown=e=>{
+on('#cpb','click',openPalette);on('#cpx','click',closePalette);
+on('#cpq','input',()=>{cpSel=0;renderPalette()});
+on('#cpq','keydown',e=>{
   if(e.key==='ArrowDown'){e.preventDefault();movePalette(1)}
   else if(e.key==='ArrowUp'){e.preventDefault();movePalette(-1)}
   else if(e.key==='Enter'){e.preventDefault();runPalette(cpHits[cpSel])}
   else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePalette()}
-};
+});
 
 // ---- shortcuts panel ----
 const sc=$('#sc');
@@ -1266,13 +1280,13 @@ function insSnip(t){
   if(!S.active)return;const r=view.state.selection.main,ind=view.state.doc.lineAt(r.from).text.match(/^\s*/)[0],e=expand(t,kind(S.active),ind);
   view.focus();view.dispatch({changes:{from:r.from,to:r.to,insert:e.text},selection:{anchor:r.from+e.cur},userEvent:'input.type',scrollIntoView:true});
 }
-$('#scb').onclick=shortcuts;$('#sx').onclick=()=>{sc.hidden=true};$('#sq').oninput=listSC;
+on('#scb','click',shortcuts);on('#sx','click',()=>{sc.hidden=true});on('#sq','input',listSC);
 
 // ---- find & replace ----
 const matchCase=()=>$('#fm').getAttribute('aria-pressed')==='true';
 const isRegex=()=>$('#fre').getAttribute('aria-pressed')==='true';
 const query=()=>new SearchQuery({search:$('#fq').value,replace:$('#fz').value,caseSensitive:matchCase(),regexp:isRegex()});
-function findOpen(){$('#fd').hidden=false;$('#fq').focus();$('#fq').select()}
+function findOpen(){if(!S.active)return;if(!isWide())drawer(0);$('#fd').hidden=false;$('#fq').focus();$('#fq').select()}
 function closeFind(){
   $('#fd').hidden=true;
   if(S.active)view.dispatch({effects:setSearchQuery.of(new SearchQuery({search:''}))});
@@ -1319,15 +1333,14 @@ function replaceEvery(){
   view.dispatch({effects:setSearchQuery.of(query())});
   replaceAll(view);find(0);
 }
-$('#findb').onclick=findOpen;
-$('#fx').onclick=closeFind;
-$('#fq').oninput=()=>find(0);
-$('#fq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find(e.shiftKey?-1:1)}if(e.key==='Escape')closeFind()};
-$('#fz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceOne()}if(e.key==='Escape')closeFind()};
-$('#fn').onclick=()=>find(1);$('#fp').onclick=()=>find(-1);
-$('#fm').onclick=()=>{$('#fm').setAttribute('aria-pressed',matchCase()?'false':'true');find(0)};
-$('#fre').onclick=()=>{$('#fre').setAttribute('aria-pressed',isRegex()?'false':'true');find(0)};
-$('#fr1').onclick=replaceOne;$('#fra').onclick=replaceEvery;
+on('#fx','click',closeFind);
+on('#fq','input',()=>find(0));
+on('#fq','keydown',e=>{if(e.key==='Enter'){e.preventDefault();find(e.shiftKey?-1:1)}if(e.key==='Escape')closeFind()});
+on('#fz','keydown',e=>{if(e.key==='Enter'){e.preventDefault();replaceOne()}if(e.key==='Escape')closeFind()});
+on('#fn','click',()=>find(1));on('#fp','click',()=>find(-1));
+on('#fm','click',()=>{$('#fm').setAttribute('aria-pressed',matchCase()?'false':'true');find(0)});
+on('#fre','click',()=>{$('#fre').setAttribute('aria-pressed',isRegex()?'false':'true');find(0)});
+on('#fr1','click',replaceOne);on('#fra','click',replaceEvery);
 
 function goLine(){
   if(!S.active)return;
@@ -1339,7 +1352,7 @@ function goLine(){
     view.dispatch({selection:{anchor:l.from},scrollIntoView:true});view.focus();
   });
 }
-$('#glb').onclick=()=>{drawer(0);goLine()};
+on('#glb','click',()=>{drawer(0);goLine()});
 
 // ---- editor settings ----
 function syncSettings(){
@@ -1351,14 +1364,14 @@ function syncSettings(){
   $('#sob').checked=!!ED.openInBrowser;
 }
 function openSettings(){drawer(0);syncSettings();$('#es').hidden=false}
-$('#edb').onclick=openSettings;$('#ex').onclick=()=>{$('#es').hidden=true};
-$('#fminus').onclick=()=>{ED.font=Math.max(12,ED.font-1);applyED()};
-$('#fplus').onclick=()=>{ED.font=Math.min(24,ED.font+1);applyED()};
-[...document.querySelectorAll('#tabseg button')].forEach(b=>b.onclick=()=>{ED.tab=+b.dataset.tab;applyED()});
-$('#sw').onchange=()=>{ED.wrap=$('#sw').checked;applyED()};
-$('#sn').onchange=()=>{ED.gut=$('#sn').checked;applyED()};
-$('#slt').onchange=()=>{ED.big=$('#slt').checked;applyED()};
-$('#sob').onchange=()=>{ED.openInBrowser=$('#sob').checked;saveED();applyED()};
+on('#edb','click',openSettings);on('#ex','click',()=>{$('#es').hidden=true});
+on('#fminus','click',()=>{ED.font=Math.max(12,ED.font-1);applyED()});
+on('#fplus','click',()=>{ED.font=Math.min(24,ED.font+1);applyED()});
+$$('#tabseg button').forEach(b=>b.addEventListener('click',()=>{ED.tab=+b.dataset.tab;applyED()}));
+on('#sw','change',()=>{ED.wrap=$('#sw').checked;applyED()});
+on('#sn','change',()=>{ED.gut=$('#sn').checked;applyED()});
+on('#slt','change',()=>{ED.big=$('#slt').checked;applyED()});
+on('#sob','change',()=>{ED.openInBrowser=$('#sob').checked;saveED();applyED()});
 
 // ---- workspace index, quick open, find in files ----
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
@@ -1430,7 +1443,8 @@ async function quickOpen(){
   $('#qkq').focus();
 }
 function openFindFiles(replace){
-  drawer(0);
+  closeSheet();drawer(0);
+  setActiveSheet('search');
   $('#ff').hidden=false;$('#ffl').innerHTML='';$('#ffs').textContent='';
   if(replace){$('#ffz').focus();$('#ffz').select()}
   else{$('#ffq').focus();$('#ffq').select()}
@@ -1582,7 +1596,7 @@ function renderFF(hits){
     sn.appendChild(document.createTextNode(raw.slice(h.col+h.len,end)));
     if(end<raw.length)sn.appendChild(document.createTextNode('…'));
     row.appendChild(ln);row.appendChild(sn);
-    row.onclick=()=>{$('#ff').hidden=true;jumpTo(h.f,h.line,h.col,h.len)};
+    row.onclick=()=>{$('#ff').hidden=true;if(activeSheet==='search')setActiveSheet(null);jumpTo(h.f,h.line,h.col,h.len)};
     group.appendChild(row);
   }
 }
@@ -1596,324 +1610,332 @@ async function jumpTo(f,line,col,len){
   view.focus();
 }
 
-$('#gfb').onclick=quickOpen;$('#qkx').onclick=()=>{$('#qk').hidden=true;qkToken++};
-$('#qkq').oninput=()=>renderQK($('#qkq').value);
-$('#qkq').onkeydown=e=>{
-  if(e.key==='Escape'){$('#qk').hidden=true;qkToken++}
+on('#gfb','click',quickOpen);on('#qkx','click',()=>{$('#qk').hidden=true;qkToken++;if(activeSheet)setActiveSheet(null)});
+on('#qkq','input',()=>renderQK($('#qkq').value));
+on('#qkq','keydown',e=>{
+  if(e.key==='Escape'){$('#qk').hidden=true;qkToken++;if(activeSheet)setActiveSheet(null)}
   if(e.key==='Enter'){e.preventDefault();const r=$('#qkl').querySelector('.qkrow');if(r)r.click()}
-};
-$('#ffb').onclick=()=>openFindFiles(false);$('#ffx').onclick=()=>{$('#ff').hidden=true;ffToken++};
-$('#ffc').onclick=()=>{const b=$('#ffc');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')};
-$('#ffre').onclick=()=>{const b=$('#ffre');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')};
-$('#ffgo').onclick=runFindFiles;$('#ffra').onclick=replaceAllFiles;
-$('#ffq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
-$('#ffz').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++}};
+});
+on('#ffb','click',()=>openFindFiles(false));on('#ffx','click',()=>{$('#ff').hidden=true;ffToken++;if(activeSheet==='search')setActiveSheet(null)});
+on('#ffc','click',()=>{const b=$('#ffc');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')});
+on('#ffre','click',()=>{const b=$('#ffre');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true')});
+on('#ffgo','click',runFindFiles);on('#ffra','click',replaceAllFiles);
+on('#ffq','keydown',e=>{if(e.key==='Enter'){e.preventDefault();runFindFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++;if(activeSheet==='search')setActiveSheet(null)}});
+on('#ffz','keydown',e=>{if(e.key==='Enter'){e.preventDefault();replaceAllFiles()}if(e.key==='Escape'){$('#ff').hidden=true;ffToken++;if(activeSheet==='search')setActiveSheet(null)}});
 
-// ---- Live Preview Server (VS Code Live Server style) ----
+// ---- Live Preview ----
 const LivePreview = (() => {
   let watchTimer = null;
   let fileHashes = new Map();
   let currentFile = null;
   let iframe = null;
   let isLive = false;
-  let consoleLogs = [];
-  let pendingReload = false;
 
-  const hash = s => {
-    let h = 0; for (let i = 0; i < s.length; i++) { h = Math.imul(31, h) + s.charCodeAt(i) | 0; }
-    return h;
+  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0; return h; };
+  const contentOf = p => {
+    if (p === S.active) return view.state.doc.toString();
+    if (S.files[p] !== undefined) return S.files[p];
+    const st = cache[p];
+    return st ? st.doc.toString() : '';
   };
-
-  const computeHashes = async () => {
-    const newHashes = new Map();
-    for (const [path, content] of Object.entries(S.files)) {
-      if (kind(path) === 'html' || kind(path) === 'js' || kind(path) === 'css') {
-        newHashes.set(path, hash(content));
-      }
+  const computeHashes = () => {
+    const m = new Map();
+    const paths = new Set([...Object.keys(S.files), ...(S.active ? [S.active] : [])]);
+    for (const p of paths) {
+      if (['html', 'css', 'js'].includes(kind(p))) m.set(p, hash(contentOf(p)));
     }
-    return newHashes;
+    return m;
   };
-
-  const checkChanges = async () => {
-    if (!isLive || !currentFile) return;
-    const newHashes = await computeHashes();
-    for (const [path, h] of newHashes) {
-      const old = fileHashes.get(path);
-      if (old !== undefined && old !== h) {
-        // File changed
-        if (path === currentFile && kind(path) === 'html') {
-          // HTML changed -> full reload
-          reloadIframe();
-        } else if (kind(path) === 'css') {
-          // CSS changed -> hot swap
-          hotSwapCSS(path);
-        } else if (kind(path) === 'js' && isLinkedJS(path)) {
-          // Linked JS changed -> full reload
-          reloadIframe();
-        }
-      }
-    }
-    fileHashes = newHashes;
-  };
-
-  const isLinkedJS = (jsPath) => {
-    if (!currentFile || kind(currentFile) !== 'html') return false;
-    const html = S.files[currentFile] || '';
-    const jsName = jsPath.split('/').pop();
-    return html.includes(`src="${jsName}"`) || html.includes(`src="./${jsName}"`) || html.includes(`src="${jsPath}"`);
-  };
-
-  const hotSwapCSS = (cssPath) => {
-    if (!iframe || !iframe.contentDocument) return;
-    const cssContent = S.files[cssPath];
-    if (!cssContent) return;
-    const doc = iframe.contentDocument;
-    // Find existing style/link for this CSS
-    const existing = doc.querySelector(`style[data-live-css="${cssPath}"]`);
-    if (existing) {
-      existing.textContent = cssContent;
-    } else {
-      // Find link tag and replace with style
-      const links = doc.querySelectorAll('link[rel="stylesheet"]');
-      for (const link of links) {
-        const href = link.getAttribute('href');
-        if (href && (href === cssPath || href.endsWith('/' + cssPath))) {
-          const style = doc.createElement('style');
-          style.setAttribute('data-live-css', cssPath);
-          style.textContent = cssContent;
-          link.replaceWith(style);
-          break;
-        }
-      }
-    }
-  };
-
-  const reloadIframe = () => {
-    if (!iframe || !currentFile) return;
-    pendingReload = true;
-    const html = buildHTML(currentFile);
-    iframe.srcdoc = html;
-  };
-
-  const buildHTML = (htmlPath) => {
-    const code = S.files[htmlPath] || '';
+  const buildHTML = htmlPath => {
+    const code = contentOf(htmlPath);
     return code
       .replace(/<link[^>]*href="([^"]+)"[^>]*>/g, (m, p) => {
+        if(/^(https?:|data:|blob:|\/\/)/i.test(p)) return m;
         const s = refFile(p, htmlPath);
-        return s !== null ? `<style data-live-css="${p}">${s}</style>` : m;
+        return s !== null ? `<style data-live-css="${p.replace(/"/g, '&quot;')}">${s}</style>` : '';
       })
       .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (m, p) => {
+        if(/^(https?:|data:|blob:|\/\/)/i.test(p)) return m;
         const s = refFile(p, htmlPath);
-        return s !== null ? `<script>${s}<\/script>` : m;
+        return s !== null ? `<script>${s}<\/script>` : '';
       });
   };
-
-  const injectConsole = (doc) => {
-    const originalLog = console.log;
-    const originalError = console.error;
-    const originalWarn = console.warn;
-    const logFn = (level, ...args) => {
-      const msg = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
-      consoleLogs.push({ level, msg, time: Date.now() });
-      updateConsoleUI();
-    };
-    const consoleOverride = {
-      log: (...args) => { originalLog.apply(console, args); logFn('log', ...args); },
-      error: (...args) => { originalError.apply(console, args); logFn('error', ...args); },
-      warn: (...args) => { originalWarn.apply(console, args); logFn('warn', ...args); },
-      info: (...args) => { originalLog.apply(console, args); logFn('info', ...args); },
-      clear: () => { consoleLogs = []; updateConsoleUI(); }
-    };
-    // Inject into iframe
-    const script = doc.createElement('script');
-    script.textContent = `
-      (function() {
-        const original = { log: console.log, error: console.error, warn: console.warn, info: console.info };
-        console.log = function(...args) { original.log.apply(console, args); window.parent.postMessage({type:'live-console', level:'log', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
-        console.error = function(...args) { original.error.apply(console, args); window.parent.postMessage({type:'live-console', level:'error', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
-        console.warn = function(...args) { original.warn.apply(console, args); window.parent.postMessage({type:'live-console', level:'warn', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
-        console.info = function(...args) { original.info.apply(console, args); window.parent.postMessage({type:'live-console', level:'info', msg: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}, '*'); };
-      })();
-    `;
-    doc.head.appendChild(script);
+  const consoleBridge = `<script>(function(){function send(level,args){try{parent.postMessage({type:'live-console',level:level,msg:Array.prototype.map.call(args,function(a){try{return typeof a==='object'?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(' ')},'*')}catch(e){}}['log','info','warn','error'].forEach(function(l){var orig=console[l];console[l]=function(){send(l,arguments);if(orig)orig.apply(console,arguments)}});window.addEventListener('error',function(e){send('error',[String(e.message||'Error')+(e.lineno?' (line '+e.lineno+')':'')])});window.addEventListener('unhandledrejection',function(e){send('error',['Unhandled promise rejection: '+String(e.reason)])});})();<\/script>`;
+  const injectConsole = html => {
+    if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, m => m + consoleBridge);
+    if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, m => m + consoleBridge);
+    return consoleBridge + html;
   };
-
-  const updateConsoleUI = () => {
-    const el = $('#live-console');
-    if (!el) return;
-    el.innerHTML = consoleLogs.map(l => `<div class="live-log live-${l.level}">[${l.level}] ${l.msg}</div>`).join('');
+  const appendLog = (level, msg) => {
+    const el = $('#live-console'); if (!el) return;
+    const line = document.createElement('div');
+    line.className = 'live-log live-' + level;
+    line.textContent = '[' + level + '] ' + msg;
+    el.appendChild(line);
+    while (el.childNodes.length > 400) el.removeChild(el.firstChild);
     el.scrollTop = el.scrollHeight;
   };
-
-  const start = async (filePath) => {
-    if (kind(filePath) !== 'html') return false;
+  const loadFrame = () => {
+    if (!iframe || !currentFile) return;
+    iframe.srcdoc = injectConsole(buildHTML(currentFile));
+  };
+  const isLinkedJS = jsPath => {
+    if (!currentFile || kind(currentFile) !== 'html') return false;
+    const html = contentOf(currentFile);
+    const rel = jsPath, name = base(jsPath);
+    return [`src="${name}"`, `src="./${name}"`, `src="${rel}"`, `src="./${rel}"`, `src="/${rel}"`].some(t => html.includes(t));
+  };
+  const hotSwapCSS = paths => {
+    const doc = iframe && iframe.contentDocument;
+    if (!doc) return;
+    for (const p of paths) {
+      const css = contentOf(p);
+      const styles = Array.from(doc.querySelectorAll('style[data-live-css]'));
+      const existing = styles.find(s => s.getAttribute('data-live-css') === p);
+      if (existing) { existing.textContent = css; continue; }
+      const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'));
+      const link = links.find(l => {
+        const href = l.getAttribute('href') || '';
+        return href === p || href === base(p) || href.endsWith('/' + p) || href.endsWith('/' + base(p)) || p.endsWith('/' + href);
+      });
+      if (link) {
+        const st = doc.createElement('style');
+        st.setAttribute('data-live-css', p);
+        st.textContent = css;
+        link.replaceWith(st);
+      }
+    }
+  };
+  const checkChanges = () => {
+    if (!isLive || !currentFile) return;
+    const now = computeHashes();
+    let reload = false;
+    const cssChanged = [];
+    for (const [p, h] of now) {
+      const old = fileHashes.get(p);
+      if (old !== undefined && old !== h) {
+        if (p === currentFile && kind(p) === 'html') reload = true;
+        else if (kind(p) === 'css') cssChanged.push(p);
+        else if (kind(p) === 'js' && isLinkedJS(p)) reload = true;
+      }
+    }
+    fileHashes = now;
+    if (reload) reloadFrame();
+    else if (cssChanged.length) hotSwapCSS(cssChanged);
+  };
+  const reloadFrame = async () => {
+    if (!isLive || !currentFile) return;
+    const f = currentFile;
+    await preloadHtmlRefs(f, contentOf(f));
+    if (isLive && currentFile === f) loadFrame();
+  };
+  const start = async filePath => {
+    if (!filePath || kind(filePath) !== 'html') return false;
     currentFile = filePath;
     isLive = true;
-    fileHashes = await computeHashes();
-
-    // Show live preview panel
-    $('#rn').hidden = false;
-    $('#rt').textContent = 'Live: ' + base(filePath);
-    rf.hidden = true; ro.hidden = true;
-
-    // Create live preview UI if not exists
-    if (!$('#live-preview')) {
-      createLivePreviewUI();
+    const rn = $('#rn'), ro = $('#ro'), rf = $('#rf'), lp = $('#live-preview'), area = $('#live-preview-area');
+    if (ro) ro.hidden = true;
+    if (rf) { rf.hidden = true; rf.removeAttribute('srcdoc'); }
+    if (rn) rn.hidden = false;
+    const rt = $('#rt'); if (rt) rt.textContent = base(filePath);
+    if (lp) lp.hidden = false;
+    const con = $('#live-console'); if (con) con.innerHTML = '';
+    const ct = $('#live-console-toggle'); if (ct) { ct.setAttribute('aria-pressed', 'false'); ct.textContent = 'Console'; }
+    if (area) {
+      area.innerHTML = '';
+      iframe = document.createElement('iframe');
+      iframe.id = 'live-iframe';
+      iframe.title = 'Live preview';
+      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups');
+      area.appendChild(iframe);
     }
-    $('#live-preview').hidden = false;
-    $('#live-console').innerHTML = '';
-
-    // Build initial HTML
-    iframe = document.createElement('iframe');
-    iframe.id = 'live-iframe';
-    iframe.style.cssText = 'width:100%;height:100%;border:0;background:white;';
-    iframe.sandbox = 'allow-scripts allow-same-origin allow-forms';
-    $('#live-preview').innerHTML = '';
-    $('#live-preview').appendChild(iframe);
-
-    // Load HTML
-    const html = buildHTML(currentFile);
-    iframe.srcdoc = html;
-
-    // Inject console capture
-    iframe.onload = () => {
-      injectConsole(iframe.contentDocument);
-    };
-
-    // Start watching
+    await preloadHtmlRefs(filePath, contentOf(filePath));
+    if (!isLive || currentFile !== filePath) return true;
+    fileHashes = computeHashes();
+    loadFrame();
+    if (watchTimer) clearInterval(watchTimer);
     watchTimer = setInterval(checkChanges, 800);
     return true;
   };
-
   const stop = () => {
-    if (watchTimer) clearInterval(watchTimer);
-    watchTimer = null;
-    isLive = false;
-    currentFile = null;
-    fileHashes.clear();
-    consoleLogs = [];
-    if ($('#live-preview')) $('#live-preview').hidden = true;
+    if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+    isLive = false; currentFile = null; fileHashes = new Map();
+    const lp = $('#live-preview'); if (lp) lp.hidden = true;
+    const area = $('#live-preview-area'); if (area) area.innerHTML = '';
+    iframe = null;
   };
 
-  const toggle = (filePath) => {
-    if (isLive && currentFile === filePath) {
-      stop();
-      run(); // Fall back to regular run
-    } else {
-      stop();
-      start(filePath);
+  on('#live-stop', 'click', () => {
+    stop();
+    const rn = $('#rn'); if (rn) rn.hidden = true;
+    if (activeSheet === 'output') setActiveSheet(null);
+  });
+  on('#live-console-toggle', 'click', () => {
+    const con = $('#live-console'); if (!con) return;
+    con.hidden = !con.hidden;
+    const b = $('#live-console-toggle');
+    if (b) {
+      const open = !con.hidden;
+      b.setAttribute('aria-pressed', open ? 'true' : 'false');
+      b.textContent = open ? 'Hide console' : 'Console';
     }
-  };
+  });
+  window.addEventListener('message', e => {
+    if (!isLive || !e.data || e.data.type !== 'live-console') return;
+    const lv = ['log', 'info', 'warn', 'error'].includes(e.data.level) ? e.data.level : 'log';
+    appendLog(lv, String(e.data.msg == null ? '' : e.data.msg));
+  });
 
-  const createLivePreviewUI = () => {
-    const panel = document.createElement('div');
-    panel.id = 'live-preview';
-    panel.style.cssText = 'display:flex;flex-direction:column;height:100%;background:white;';
-    panel.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--ln);background:var(--pn);">
-        <span style="font-size:12px;color:var(--dm);">Live Preview</span>
-        <span id="live-status" style="font-size:10px;padding:2px 6px;border-radius:3px;background:var(--ac);color:white;">LIVE</span>
-        <button id="live-stop" style="margin-left:auto;padding:4px 8px;border-radius:3px;border:1px solid var(--ln);background:var(--bg);font-size:11px;">Stop</button>
-        <button id="live-console-toggle" style="padding:4px 8px;border-radius:3px;border:1px solid var(--ln);background:var(--bg);font-size:11px;">Console</button>
-      </div>
-      <div id="live-preview-area" style="flex:1;position:relative;"></div>
-      <div id="live-console" style="height:120px;overflow:auto;background:#1e1f22;color:#dfe1e5;font:11px/1.4 var(--mono);padding:8px;display:none;border-top:1px solid var(--ln);"></div>
-    `;
-    const rn = $('#rn');
-    rn.style.display = 'flex';
-    rn.style.flexDirection = 'column';
-    rn.insertBefore(panel, rn.firstChild);
-
-    $('#live-stop').onclick = () => { stop(); run(); };
-    $('#live-console-toggle').onclick = () => {
-      const c = $('#live-console');
-      c.style.display = c.style.display === 'none' ? 'block' : 'none';
-    };
-
-    // Listen for console messages from iframe
-    window.addEventListener('message', (e) => {
-      if (e.data && e.data.type === 'live-console') {
-        consoleLogs.push({ level: e.data.level, msg: e.data.msg, time: Date.now() });
-        updateConsoleUI();
-      }
-    });
-  };
-
-  return { start, stop, toggle, isLive: () => isLive };
+  return { start, stop, isLive: () => isLive, current: () => currentFile, reload: () => { reloadFrame(); } };
 })();
 // ---- run ----
 const textAt=p=>p===S.active?docText(p):(cache[p]?cache[p].doc.toString():(S.files[p]!==undefined?S.files[p]:null));
+const isExternalRef=ref=>/^(https?:|data:|blob:|\/\/)/i.test(ref||'');
 const refFile=(ref,basePath)=>{
-  if(S.files[ref]!==undefined)return textAt(ref);
-  const p=npath(dirOf(basePath),ref.replace(/^\.\//,''));
-  if(S.files[p]!==undefined)return textAt(p);
-  const name=ref.split('/').pop();
+  if(!ref)return null;
+  const clean=ref.replace(/^\.\//,'').replace(/[?#].*$/,'');
+  const rel=npath(dirOf(basePath),clean);
+  const has=p=>p===S.active||S.files[p]!==undefined||!!cache[p];
+  if(has(rel))return textAt(rel);
+  if(has(clean))return textAt(clean);
+  const name=clean.split('/').pop();
   const hit=Object.keys(S.files).find(k=>k===name||k.endsWith('/'+name));
   return hit?textAt(hit):null;
 };
+async function preloadHtmlRefs(htmlPath,code){
+  const refs=new Set();
+  for(const m of String(code||'').matchAll(/<link[^>]*href="([^"]+)"[^>]*>/g))refs.add(m[1]);
+  for(const m of String(code||'').matchAll(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g))refs.add(m[1]);
+  let all=null;
+  for(const ref of refs){
+    if(isExternalRef(ref))continue;
+    const clean=ref.replace(/^\.\//,'').replace(/[?#].*$/,'');
+    const cands=[npath(dirOf(htmlPath),clean),clean];
+    let found=false;
+    for(const p of cands){
+      if(!p)continue;
+      if(p===S.active||S.files[p]!==undefined||cache[p]){found=true;break}
+      try{
+        const n=await ensurePath(p);
+        if(n&&!n.dir){S.files[p]=await F.read(p);found=true;break}
+      }catch(e){}
+    }
+    if(found)continue;
+    try{
+      if(!all)all=await workspaceFiles();
+      const hit=all.find(f=>f.path===clean||f.path===npath(dirOf(htmlPath),clean)||f.path.endsWith('/'+clean)||f.name===clean);
+      if(hit){S.files[hit.path]=await readIndexed(hit);}
+    }catch(e){}
+  }
+}
+function inlineRefs(code,n){
+  return code
+    .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{
+      if(isExternalRef(p))return m;
+      const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':'';
+    })
+    .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{
+      if(isExternalRef(p))return m;
+      const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':'';
+    });
+}
 function run(){
   const n=S.active;if(!n)return;
-  const k=kind(n),ro=$('#ro'),rf=$('#rf');
+  const k=kind(n),ro=$('#ro'),rf=$('#rf'),rn=$('#rn'),lp=$('#live-preview');
   if(k==='form'&&!rawForms.has(n)&&designer){
-    $('#rt').textContent=base(n);
-    if(designer.activePath()!==n)designer.show(n,S.files[n]||'',{mode:'preview'});
+    const rt=$('#rt');if(rt)rt.textContent=base(n);
+    if(designer.activePath()!==n)designer.show(n,S.files[n]||'','preview');
+    LivePreview.stop();
+    if(lp)lp.hidden=true;
     if(!designer.model()){
-      $('#rn').hidden=false;rf.hidden=true;ro.hidden=false;
-      ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
+      if(rn)rn.hidden=false;
+      if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
+      if(ro)ro.hidden=false;
+      if(ro)ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
       return;
     }
-    $('#rn').hidden=true;
+    if(rn)rn.hidden=true;
     designer.preview();
     return;
   }
   if(k==='java'){
     const fp=npath(dirOf(n),base(n).replace(/\.java$/i,'')+'.form.json');
     if(V.nodes[fp]&&!rawForms.has(fp)){
-      $('#rn').hidden=true;
+      if(rn)rn.hidden=true;
       openF(fp).then(()=>{if(designer&&designer.activePath()===fp)designer.preview()});
       return;
     }
   }
   const code=docText(n);S.files[n]=code;
-  $('#rn').hidden=false;$('#rt').textContent=base(n);rf.hidden=true;ro.hidden=false;
+  if(k==='html'){
+    if(ED.openInBrowser){openInBrowser(n);return}
+    LivePreview.start(n).catch(()=>{});
+    return;
+  }
+  LivePreview.stop();
+  if(lp)lp.hidden=true;
+  if(rn)rn.hidden=false;
+  const rt=$('#rt');if(rt)rt.textContent=base(n);
+  if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
+  if(ro)ro.hidden=false;
   if(k==='js'){
     const out=[],f=(...a)=>out.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));
     try{new Function('console',code)({log:f,info:f,warn:f,error:f})}catch(e){out.push('Uncaught '+e.message)}
     ro.textContent=(out.join('\n')||'(no output)')+'\n\nProcess finished';
-  }else if(k==='html'){
-    // Try live preview first; fall back to regular run if user stops it
-    if(!LivePreview.isLive() || LivePreview.toggle(n)) return;
-    // If live preview was stopped, fall through to regular run
-    // Check if user wants to open in external browser
-    const useBrowser = localStorage.getItem('pc_open_html_in_browser') === 'true';
-    if (useBrowser) {
-      openInBrowser(n);
-      return;
-    }
-    const h=code
-      .replace(/<link[^>]*href="([^"]+)"[^>]*>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<style>'+s+'</style>':m})
-      .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g,(m,p)=>{const s=refFile(p,n);return s!==null?'<script>'+s+'<\/script>':m});
-    ro.hidden=true;rf.hidden=false;rf.srcdoc=h;
   }else if(k==='form')ro.textContent='This form has invalid JSON. Fix it with Edit as text.';
   else if(k==='java')ro.textContent='This Java file has no Swing form yet. Tap Design UI in the toolbar to build one, or compile and run it with javac or Maven on a PC.';
   else ro.textContent='Run works with .js, .html and Swing forms.';
 }
-function openInBrowser(filePath) {
-  const code = S.files[filePath] || docText(filePath);
-  const html = code
-    .replace(/<link[^>]*href="([^"]+)"[^>]*>/g, (m, p) => { const s = refFile(p, filePath); return s !== null ? '<style>' + s + '</style>' : m; })
-    .replace(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g, (m, p) => { const s = refFile(p, filePath); return s !== null ? '<script>' + s + '<\/script>' : m; });
-  try {
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    toast('Opening in browser...');
-  } catch (e) {
-    toast('Could not open in browser');
+function runApp(){
+  const n=S.active;if(!n)return;
+  if(kind(n)==='html'&&!ED.openInBrowser){
+    const code=docText(n);S.files[n]=code;
+    LivePreview.start(n).catch(()=>{});
+    return;
   }
+  run();
 }
-$('#runb').onclick=run;$('#rx').onclick=()=>{$('#rn').hidden=true};
-
+async function runFileCurrent(){
+  const n=S.active;if(!n)return;
+  if(kind(n)!=='html'){run();return}
+  const code=docText(n);S.files[n]=code;
+  LivePreview.stop();
+  const rn=$('#rn'),ro=$('#ro'),rf=$('#rf'),rt=$('#rt'),lp=$('#live-preview');
+  if(lp)lp.hidden=true;
+  if(rn)rn.hidden=false;
+  if(rt)rt.textContent=base(n);
+  if(ro)ro.hidden=true;
+  if(rf){rf.hidden=true;rf.removeAttribute('srcdoc');}
+  await preloadHtmlRefs(n,code);
+  if(S.active!==n)return;
+  const fresh=docText(n);S.files[n]=fresh;
+  if(rf){rf.hidden=false;rf.srcdoc=inlineRefs(fresh,n);}
+}
+function closeRunPanel(){
+  const rn=$('#rn');if(rn)rn.hidden=true;
+  LivePreview.stop();
+  if(activeSheet==='output')setActiveSheet(null);
+}
+async function openInBrowser(filePath){
+  if(!filePath)return;
+  let w=null;
+  try{w=window.open('about:blank','_blank')}catch(e){}
+  const code=textAt(filePath)??S.files[filePath]??'';
+  await preloadHtmlRefs(filePath,code);
+  const fresh=textAt(filePath)??S.files[filePath]??code;
+  const html=inlineRefs(fresh,filePath);
+  try{
+    const blob=new Blob([html],{type:'text/html'});
+    const url=URL.createObjectURL(blob);
+    const target=w||window.open(url,'_blank');
+    if(!target){toast('Popup blocked — allow popups to open in browser');return}
+    if(w)w.location.href=url;
+    toast('Opening in browser…');
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){try{if(w)w.close()}catch(e2){} toast('Could not open in browser')}
+  setRunDropdown(false);
+}
+on('#rx','click',closeRunPanel);
 // ---- hardware keyboard + Escape ----
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing)return;
@@ -1924,8 +1946,8 @@ document.addEventListener('keydown',e=>{
     if(!$('#kb').hidden){closeKeyBar();e.preventDefault();return}
     if(!$('#es').hidden){$('#es').hidden=true;e.preventDefault();return}
     if(!$('#sc').hidden){sc.hidden=true;e.preventDefault();return}
-    if(!$('#qk').hidden){$('#qk').hidden=true;qkToken++;e.preventDefault();return}
-    if(!$('#ff').hidden){$('#ff').hidden=true;ffToken++;e.preventDefault();return}
+    if(!$('#qk').hidden){$('#qk').hidden=true;qkToken++;if(activeSheet)setActiveSheet(null);e.preventDefault();return}
+    if(!$('#ff').hidden){$('#ff').hidden=true;ffToken++;if(activeSheet)setActiveSheet(null);e.preventDefault();return}
     if(!$('#np').hidden){closeNewProject();e.preventDefault();return}
     if(!$('#fd').hidden){closeFind();e.preventDefault();return}
     if(document.body.classList.contains('o')){drawer(0);e.preventDefault()}
@@ -1949,8 +1971,31 @@ document.addEventListener('keydown',e=>{
   if(fn){e.preventDefault();fn()}
 });
 
-const vv=window.visualViewport;
-if(vv){const f=()=>{document.documentElement.style.height=vv.height+'px';scrollTo(0,0)};vv.addEventListener('resize',f);vv.addEventListener('scroll',()=>scrollTo(0,0));f()}
+let baseViewportH=window.visualViewport?window.visualViewport.height:window.innerHeight;
+function isEditableEl(el){
+  if(!el||el===document.body)return false;
+  const tag=el.tagName;
+  return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||el.isContentEditable||!!(el.closest&&el.closest('.cm-editor'));
+}
+function updateKeyboardState(){
+  const vv=window.visualViewport;
+  const h=vv?vv.height:window.innerHeight;
+  const mobile=matchMedia('(max-width:719px)').matches;
+  const kb=mobile&&(baseViewportH-h>150);
+  document.body.classList.toggle('kbd-open',kb);
+  if(!kb&&!isEditableEl(document.activeElement))baseViewportH=Math.max(baseViewportH,h);
+  if(vv){
+    document.documentElement.style.height=h+'px';
+    if(kb)scrollTo(0,0);
+  }
+}
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize',updateKeyboardState);
+  window.visualViewport.addEventListener('scroll',()=>{if(document.body.classList.contains('kbd-open'))scrollTo(0,0)});
+}
+window.addEventListener('orientationchange',()=>{setTimeout(()=>{if(window.visualViewport)baseViewportH=window.visualViewport.height;updateKeyboardState()},300)});
+window.addEventListener('resize',()=>{updateBottomBarVisibility();updateKeyboardState();});
+updateKeyboardState();
 
 // ---- Swing designer wiring ----
 function syncDesignerStatus(){
@@ -1960,8 +2005,6 @@ function syncDesignerStatus(){
   if(r){r.hidden=d?d.hidden:true}
   const k=$('#keys');
   if(k&&act)k.hidden=true;
-  const fb=$('#findb');
-  if(fb)fb.hidden=S.active==null||act;
   status();
   saveState();
 }
@@ -2076,468 +2119,396 @@ designer=createDesigner({
   onState:()=>syncDesignerStatus()
 });
 
-// ---- New UI Logic: Header, Tabs, Bottom Bar, Run Dropdown, Sheets ----
+// ---- New UI: header, bottom bar, sheets, run dropdown ----
 
 // Header project switcher
 let hdrProjSwitchOpen = false;
 function toggleHdrProjSwitch(){
-  hdrProjSwitchOpen = !hdrProjSwitchOpen;
-  $('#hdrProjSwitch').setAttribute('aria-expanded', hdrProjSwitchOpen);
-  if(hdrProjSwitchOpen) showHdrProjMenu();
-  else hideHdrProjMenu();
+  if(hdrProjSwitchOpen) hideHdrProjMenu();
+  else { hdrProjSwitchOpen = true; showHdrProjMenu(); }
 }
 function showHdrProjMenu(){
-  const menu = $('#hdrProjMenu') || createHdrProjMenu();
-  const rect = $('#hdrProjSwitch').getBoundingClientRect();
-  menu.style.top = (rect.bottom + 4) + 'px';
-  menu.style.left = (rect.left - 160) + 'px';
+  let menu = $('#hdrProjMenu');
+  if(!menu){
+    menu = document.createElement('div');
+    menu.id = 'hdrProjMenu';
+    menu.className = 'projmenu';
+    menu.hidden = true;
+    menu.innerHTML = `<div class="projbox" role="dialog" aria-label="Switch project">
+      <div class="projhead"><b>Switch project</b><button id="hdrProjNew" class="projnew" type="button">New project</button></div>
+      <div class="projlist" id="hdrProjList"></div>
+      <label class="projfoot"><input type="checkbox" id="hdrShowRecent" checked><span>Show recent folders</span></label>
+    </div>`;
+    document.body.appendChild(menu);
+    menu.addEventListener('click', e => { if(e.target === menu) hideHdrProjMenu(); });
+    on('#hdrProjNew','click',()=>{ hideHdrProjMenu(); openNewProject(); });
+    on('#hdrShowRecent','change',renderHdrProjList);
+  }
+  renderHdrProjList();
   menu.hidden = false;
-  document.addEventListener('click', hideHdrProjMenuOnOutside, true);
+  const sw = $('#hdrProjSwitch'); if(sw) sw.setAttribute('aria-expanded','true');
+  setTimeout(()=>document.addEventListener('click',hideHdrProjMenuOnOutside,true),0);
 }
 function hideHdrProjMenu(){
-  const menu = $('#hdrProjMenu');
-  if(menu) menu.hidden = true;
-  document.removeEventListener('click', hideHdrProjMenuOnOutside, true);
+  hdrProjSwitchOpen = false;
+  const menu = $('#hdrProjMenu'); if(menu) menu.hidden = true;
+  const sw = $('#hdrProjSwitch'); if(sw) sw.setAttribute('aria-expanded','false');
+  document.removeEventListener('click',hideHdrProjMenuOnOutside,true);
 }
 function hideHdrProjMenuOnOutside(e){
-  const menu = $('#hdrProjMenu');
-  const btn = $('#hdrProjSwitch');
-  if(menu && !menu.contains(e.target) && e.target !== btn) hideHdrProjMenu();
-}
-function createHdrProjMenu(){
-  const menu = document.createElement('div');
-  menu.id = 'hdrProjMenu';
-  menu.className = 'sh';
-  menu.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9;display:flex;align-items:flex-start;justify-content:flex-end;padding:50px 16px 16px;pointer-events:none;background:transparent';
-  menu.hidden = true;
-  menu.innerHTML = `
-    <div style="width:280px;max-width:90vw;background:var(--pn);border:1px solid var(--ln);border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden;pointer-events:auto">
-      <div style="padding:12px 16px;border-bottom:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between">
-        <b style="font-size:13px">Switch Project</b>
-        <button id="hdrProjNew" class="go" style="padding:6px 12px;border-radius:var(--radius-sm);font-size:12px">New Project</button>
-      </div>
-      <div id="hdrProjList" style="max-height:300px;overflow:auto"></div>
-      <div style="padding:12px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)">
-        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dm)">
-          <input type="checkbox" id="hdrShowRecent" checked>
-          <span>Show recent folders</span>
-        </label>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(menu);
-  $('#hdrProjNew').onclick = () => { hideHdrProjMenu(); openNewProject(); };
-  $('#hdrShowRecent').onchange = () => renderHdrProjList();
-  renderHdrProjList();
-  return menu;
+  const menu = $('#hdrProjMenu'), btn = $('#hdrProjSwitch');
+  if(!menu || menu.hidden) return;
+  if(menu.contains(e.target) || (btn && (e.target === btn || btn.contains(e.target)))) return;
+  hideHdrProjMenu();
 }
 function renderHdrProjList(){
-  const list = $('#hdrProjList');
-  if(!list) return;
+  const list = $('#hdrProjList'); if(!list) return;
   list.innerHTML = '';
-  const recent = recentProjects.slice(0, 10);
-  if(!recent.length){
-    list.innerHTML = '<div style="padding:16px;color:var(--dm);font-size:12px;text-align:center">No recent folders</div>';
-    return;
+  const showRecent = $('#hdrShowRecent');
+  if(showRecent && !showRecent.checked){
+    const d = document.createElement('div'); d.className = 'projempty'; d.textContent = 'Recent folders hidden'; list.appendChild(d); return;
   }
-  for(const r of recent){
+  if(!recentProjects.length){
+    const d = document.createElement('div'); d.className = 'projempty'; d.textContent = 'No recent folders'; list.appendChild(d); return;
+  }
+  for(const r of recentProjects){
     const item = document.createElement('button');
-    item.className = 'da';
-    item.style.cssText = 'width:100%;text-align:left;padding:12px 16px;border-bottom:1px solid var(--ln);background:transparent;color:var(--fg);font-size:13px';
-    item.innerHTML = `<svg class="mi" aria-hidden="true"><use href="#i-folder"/></svg>${r.name}`;
+    item.type = 'button'; item.className = 'projrow';
+    item.innerHTML = '<svg aria-hidden="true"><use href="#i-folder"/></svg>';
+    const sp = document.createElement('span'); sp.textContent = r.name; item.appendChild(sp);
     item.onclick = () => { hideHdrProjMenu(); pickFolderById(r.id, r.name); };
     list.appendChild(item);
   }
 }
 
-// Header problems button
-function onHdrProblemsClick(){
-  if(!S.active) return;
-  const problems = getProblems(S.active);
-  if(!problems.length){ toast('No problems'); return; }
-  openSheet('Problems', function(){ renderProblemsSheet(problems); });
+// Header sync + problem badge + run float
+function syncHeader(){
+  const inFolder = V.mode === 'folder';
+  const pn = $('#hdrProjName');
+  if(pn) pn.textContent = inFolder && V.root ? V.root.name : 'Pocket Code';
+  const hl = $('#hdrLang');
+  if(hl) hl.textContent = S.active ? (LG[kind(S.active)] || 'Plain text') : 'Plain text';
+  const badge = $('#hdrBadge');
+  if(badge) badge.classList.toggle('off', !inFolder);
+  updateRunFloat();
 }
-$('#hdrProblems').onclick = onHdrProblemsClick;
-
-// Tabs: render with file-type badge and close button
-function renderTabs(){
-  const tb=$('#tabs'); tb.innerHTML='';
-  S.open.forEach(n=>{
-    const k=kind(n), d=document.createElement('div');
-    d.className='tab'+(n===S.active?' on':'');
-    d.setAttribute('role','tab'); d.setAttribute('aria-selected',n===S.active?'true':'false'); d.setAttribute('aria-label',n);
-    d.tabIndex=0;
-    const badge = IC[k] ? `<i class="fi" aria-hidden="true" data-t="${IC[k][1]}" style="background:${IC[k][0]};color:${IC[k][2]}"></i>` : '';
-    d.innerHTML = badge + '<span></span>' + (V.dirty.has(n)?'<em class="dt" aria-hidden="true"></em>':'') + '<button></button>';
-    d.children[1].textContent = base(n); d.title = n;
-    d.onclick = () => openF(n);
-    d.lastChild.onclick = e => { e.stopPropagation(); closeF(n); };
-    d.onkeydown = e => {
-      if(e.target!==d) return;
-      if(e.key==='Enter'||e.key===' '){e.preventDefault();openF(n)}
-      else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-        e.preventDefault();
-        const i=S.open.indexOf(n), j=(i+(e.key==='ArrowRight'?1:-1)+S.open.length)%S.open.length;
-        const next=tb.children[j]; if(next) next.focus();
-      }
-    };
-    tb.appendChild(d);
-  });
-  const a=tb.querySelector('.on'); if(a) a.scrollIntoView({inline:'nearest',block:'nearest'});
-  renderNav(); saveState();
-}
-
-// Bottom bar sheet switching
-let activeSheet = 'files';
-function switchSheet(name){
-  activeSheet = name;
-  $('#bottomBar').querySelectorAll('.bottom-bar-item').forEach(b=>{
-    b.classList.toggle('on', b.dataset.sheet === name);
-  });
-  openSheet(name);
-}
-
-function openSheet(name){
-  // Close any open sheets first
-  closeAllSheets();
-  
-  const sheetMap = {
-    files: () => { drawer(1); },
-    recent: () => { renderRecent(); openRecentSheet(); },
-    search: () => { openFindFiles(false); },
-    structure: () => { openStructureSheet(); },
-    output: () => { if(S.active) run(); },
-    problems: () => { if(S.active) openProblemsSheet(); }
-  };
-  
-  if(sheetMap[name]) sheetMap[name]();
-}
-
-function closeAllSheets(){
-  drawer(0);
-  $('#ff').hidden = true;
-  $('#qk').hidden = true;
-  $('#sc').hidden = true;
-  $('#es').hidden = true;
-  $('#sc').hidden = true;
-  $('#np').hidden = true;
-  $('#kb').hidden = true;
-  if(typeof closeSheet === 'function') closeSheet();
-  if(typeof closePalette === 'function') closePalette();
-  if(typeof closeFind === 'function') closeFind();
-  if(typeof closeKeyBar === 'function') closeKeyBar();
-  if(typeof closeNewProject === 'function') closeNewProject();
-}
-
-function openRecentSheet(){
-  renderRecent();
-  const recent = $('#recent');
-  if(recent) recent.hidden = false;
-}
-
-function openStructureSheet(){
-  if(!S.active){ toast('Open a file first'); return; }
-  const outline = getOutline(S.active);
-  if(!outline.length){ toast('No structure found'); return; }
-  openSheetContent('Structure', function(content){ renderStructureSheet(outline, content); });
-}
-
-function openProblemsSheet(){
-  if(!S.active){ toast('Open a file first'); return; }
-  const problems = getProblems(S.active);
-  if(!problems.length){ toast('No problems'); return; }
-  openSheetContent('Problems', function(content){ renderProblemsSheet(problems, content); });
-}
-
-function openSheetContent(title, contentFn){
-  const sheet = $('#sh');
-  const content = $('#si');
-  $('#st').textContent = title;
-  content.innerHTML = '';
-  contentFn(content);
-  sheet.hidden = false; $('#sh').hidden = false;
-}
-
-function renderStructureSheet(outline, content){
-  content.innerHTML = '';
-  if(!outline.length){
-    content.textContent = 'No structure found';
+function updateProblemCount(){
+  const btn = $('#hdrProblems'), cnt = $('#hdrProblemsCount');
+  if(!btn) return;
+  if(!S.active){
+    btn.disabled = true;
+    if(cnt){ cnt.hidden = true; cnt.textContent = '0'; }
+    btn.title = 'Problems';
     return;
   }
+  const probs = getProblems(S.active);
+  btn.disabled = false;
+  if(cnt){ cnt.hidden = !probs.length; cnt.textContent = String(probs.length); }
+  btn.title = probs.length ? probs.length + ' problem' + (probs.length === 1 ? '' : 's') : 'No problems';
+}
+function updateRunFloat(){
+  const float = $('#runBtnFloat');
+  const txt = $('#runBtnText');
+  const mobile = window.matchMedia('(max-width:719px)').matches;
+  const active = !!S.active && V.mode === 'folder';
+  const rnEl = $('#rn');
+  const runPanelOpen = !!(rnEl && !rnEl.hidden);
+  const show = mobile && active && kind(S.active) === 'html' && !runPanelOpen;
+  if(txt) txt.textContent = S.active ? base(S.active) : 'Run';
+  if(float){
+    float.hidden = !show;
+    document.body.classList.toggle('runfloat-on', show);
+    if(!show) setRunDropdown(false);
+  }
+  const hr = $('#hdrRun');
+  if(hr) hr.disabled = !active;
+  const hf = $('#hdrFind');
+  if(hf) hf.disabled = !active;
+}
+(function observeRunPanel(){
+  const rnEl = $('#rn');
+  if(rnEl && typeof MutationObserver !== 'undefined'){
+    new MutationObserver(() => updateRunFloat()).observe(rnEl, { attributes: true, attributeFilter: ['hidden'] });
+  }
+})();
+function updateBottomBarVisibility(){
+  const isMobile = window.matchMedia('(max-width:719px)').matches;
+  const bottomBar = $('#bottomBar');
+  if(bottomBar) bottomBar.hidden = !isMobile;
+  updateRunFloat();
+}
+
+// Run dropdown (floating mobile button)
+let runDropdownOpen = false;
+function setRunDropdown(open){
+  runDropdownOpen = !!open;
+  const main = $('#runBtnMain'), dd = $('#runDropdown'), fl = $('#runBtnFloat');
+  if(main) main.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if(dd) dd.classList.toggle('show', !!open);
+  if(fl) fl.classList.toggle('open', !!open);
+}
+
+// Bottom bar + sheets
+let activeSheet = null;
+function setActiveSheet(name){
+  activeSheet = name || null;
+  $$('#bottomBar .bottom-bar-item').forEach(b => {
+    const onBtn = b.dataset.sheet === activeSheet;
+    b.classList.toggle('on', onBtn);
+    b.setAttribute('aria-current', onBtn ? 'page' : 'false');
+  });
+}
+function switchSheet(name){
+  if(activeSheet === name){
+    if(name === 'output') closeRunPanel();
+    closeAllSheets();
+    return;
+  }
+  closeAllSheets();
+  if(name === 'files'){ drawer(1); return; }
+  setActiveSheet(name);
+  openSheet(name);
+}
+function openSheet(name){
+  if(name === 'files'){ drawer(1); return; }
+  if(name === 'recent'){ openRecentSheet(); return; }
+  if(name === 'search'){ openFindFiles(false); return; }
+  if(name === 'structure'){ openStructureSheet(); return; }
+  if(name === 'problems'){ openProblemsSheet(); return; }
+  if(name === 'output'){
+    if(S.active) run();
+    else openSheetContent('Output', c => emptySheet(c, 'Open a file, then press Run.'));
+    return;
+  }
+}
+function closeAllSheets(){
+  drawer(0);
+  for(const id of ['#ff','#qk','#sc','#es','#np','#kb']){ const e = $(id); if(e) e.hidden = true; }
+  if($('#fd') && !$('#fd').hidden) closeFind();
+  if($('#cp') && !$('#cp').hidden) closePalette();
+  closeSheet();
+  setActiveSheet(null);
+}
+function emptySheet(content, text){
+  content.innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'sheet-empty';
+  d.textContent = text;
+  content.appendChild(d);
+}
+function openSheetContent(title, contentFn){
+  const sheetEl = $('#sh'), content = $('#si'), scrim = $('#ss'), titleEl = $('#st');
+  if(!sheetEl || !content) return;
+  if(titleEl) titleEl.textContent = title;
+  content.innerHTML = '';
+  contentFn(content);
+  if(scrim){ scrim.hidden = false; scrim.setAttribute('aria-hidden','false'); }
+  sheetEl.hidden = false;
+}
+function openRecentSheet(){
+  closeAllSheets();
+  setActiveSheet('recent');
+  const list = recentProjects.slice();
+  openSheetContent('Recent projects', content => {
+    content.innerHTML = '';
+    if(!list.length){
+      emptySheet(content, 'No recent folders yet');
+    } else {
+      for(const r of list){
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.innerHTML = '<svg aria-hidden="true" style="width:16px;height:16px;color:var(--dm);flex:none"><use href="#i-folder"/></svg>';
+        const sp = document.createElement('span'); sp.className = 'stext'; sp.textContent = r.name;
+        const meta = document.createElement('span'); meta.className = 'smeta';
+        if(r.time) meta.textContent = new Date(r.time).toLocaleDateString();
+        row.append(sp, meta);
+        row.onclick = () => { closeSheet(); pickFolderById(r.id, r.name); };
+        content.appendChild(row);
+      }
+    }
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    const sp = document.createElement('span'); sp.className = 'stext'; sp.textContent = 'Open folder…';
+    openBtn.appendChild(sp);
+    openBtn.onclick = () => { closeSheet(); pickFolder(); };
+    content.appendChild(openBtn);
+  });
+}
+function openStructureSheet(){
+  closeAllSheets();
+  setActiveSheet('structure');
+  const outline = S.active ? getOutline(S.active) : [];
+  openSheetContent('Structure', content => renderStructureSheet(outline, content));
+}
+function renderStructureSheet(outline, content){
+  content.innerHTML = '';
+  if(!outline.length){ emptySheet(content, S.active ? 'No structure found for this file' : 'Open a file first'); return; }
   for(const item of outline){
-    const row = document.createElement('div');
-    row.className = 'da';
-    row.style.cssText = 'padding:12px 16px;border-bottom:1px solid var(--ln);font-size:13px;cursor:pointer';
-    row.textContent = item.name + ' ' + (item.line ? `(${item.line})` : '');
+    const row = document.createElement('button');
+    row.type = 'button';
+    const badge = document.createElement('b'); badge.className = 'sev info';
+    badge.textContent = item.type === 'class' ? 'CLASS' : 'FUNC';
+    const sp = document.createElement('span'); sp.className = 'stext'; sp.textContent = item.name;
+    const meta = document.createElement('span'); meta.className = 'smeta'; meta.textContent = 'Line ' + item.line;
+    row.append(badge, sp, meta);
     row.onclick = () => { closeSheet(); jumpToLine(item.line); };
     content.appendChild(row);
   }
 }
-
+function openProblemsSheet(){
+  closeAllSheets();
+  setActiveSheet('problems');
+  const problems = S.active ? getProblems(S.active) : [];
+  openSheetContent('Problems', content => renderProblemsSheet(problems, content));
+}
 function renderProblemsSheet(problems, content){
   content.innerHTML = '';
-  if(!problems.length){
-    content.textContent = 'No problems';
-    return;
-  }
+  if(!problems.length){ emptySheet(content, S.active ? 'No problems found' : 'Open a file first'); return; }
   for(const p of problems){
-    const row = document.createElement('div');
-    row.className = 'da';
-    row.style.cssText = 'padding:12px 16px;border-bottom:1px solid var(--ln);font-size:12.5px;cursor:pointer';
-    row.innerHTML = `<b style="color:var(--danger)">${p.severity}</b> <span>${p.message}</span> <span style="color:var(--dm);font-size:11px">Line ${p.line}</span>`;
+    const row = document.createElement('button');
+    row.type = 'button';
+    const sev = document.createElement('b');
+    sev.className = 'sev' + (p.severity === 'warning' ? ' warning' : p.severity === 'info' ? ' info' : '');
+    sev.textContent = p.severity;
+    const sp = document.createElement('span'); sp.className = 'stext'; sp.textContent = p.message;
+    const meta = document.createElement('span'); meta.className = 'smeta'; meta.textContent = 'Line ' + p.line;
+    row.append(sev, sp, meta);
     row.onclick = () => { closeSheet(); jumpToLine(p.line); };
     content.appendChild(row);
   }
 }
-
 function getProblems(filePath){
-  const linter = getLinter(kind(filePath));
-  if(!linter) return [];
-  const text = S.files[filePath] || '';
-  const diagnostics = [];
-  
-  // Run the linter on the text
-  try {
-    // Create a minimal EditorView to run the linter
-    const tempState = EditorState.create({doc: text});
-    const tempView = new EditorView({state: tempState, parent: document.createElement('div')});
-    const results = linter(tempView);
-    tempView.destroy();
-    
-    for(const d of results){
-      const line = tempState.doc.lineAt(d.from).number;
-      diagnostics.push({
-        line,
-        severity: d.severity || 'error',
-        message: d.message
-      });
-    }
-  } catch(e) {
-    // Fallback: basic syntax check
-    try { new Function(text); } 
-    catch(e) {
-      const match = e.message.match(/line (\d+)/i);
-      const line = match ? parseInt(match[1], 10) : 1;
-      diagnostics.push({ line, severity: 'error', message: e.message });
-    }
-  }
-  return diagnostics;
+  if(!filePath) return [];
+  const text = filePath === S.active ? docText(filePath) : (S.files[filePath] ?? '');
+  if(text == null || text === '') return [];
+  const raw = lintText(kind(filePath), text);
+  if(!raw || !raw.length) return [];
+  const starts = [0];
+  for(let i = 0; i < text.length; i++) if(text.charCodeAt(i) === 10) starts.push(i + 1);
+  const lineAt = off => {
+    let lo = 0, hi = starts.length - 1;
+    while(lo < hi){ const mid = (lo + hi + 1) >> 1; if(starts[mid] <= off) lo = mid; else hi = mid - 1; }
+    return lo + 1;
+  };
+  const rank = { error: 0, warning: 1, info: 2 };
+  return raw
+    .map(d => ({
+      line: lineAt(Math.max(0, Math.min(text.length, d.from || 0))),
+      severity: d.severity || 'error',
+      message: d.message || 'Problem'
+    }))
+    .sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || a.line - b.line)
+    .slice(0, 200);
 }
-
 function getOutline(filePath){
-  const text = S.files[filePath] || '';
+  if(!filePath) return [];
+  const text = filePath === S.active ? docText(filePath) : (S.files[filePath] ?? '');
   if(!text) return [];
-  const kindType = kind(filePath);
-  const lang = LANG[kindType];
+  const k = kind(filePath);
+  const lang = LANG[k];
   if(!lang) return [];
-  
-  try {
-    const state = EditorState.create({doc: text, extensions: [lang]});
+  try{
+    const state = EditorState.create({ doc: text, extensions: [lang()] });
     const tree = syntaxTree(state);
     const outline = [];
-    
+    const seen = new Set();
+    const isFnName = n =>
+      n.endsWith('Function') || n.endsWith('FunctionDeclaration') || n.endsWith('FunctionExpression') ||
+      n.endsWith('MethodDefinition') || n.endsWith('ClassDeclaration') || n.endsWith('ClassExpression') ||
+      n === 'function_declaration' || n === 'method_definition' || n === 'class_declaration' ||
+      n === 'function_definition' || n === 'class_definition' || n === 'method_declaration' ||
+      n === 'function_item' || n === 'function_definition';
     tree.iterate({
-      enter: (type, from, to) => {
-        const name = type.name;
-        // Look for function/class/method definitions
-        if(name && (
-          name.endsWith('Function') || 
-          name.endsWith('FunctionDeclaration') ||
-          name.endsWith('FunctionExpression') ||
-          name.endsWith('ArrowFunction') ||
-          name.endsWith('MethodDefinition') ||
-          name.endsWith('ClassDeclaration') ||
-          name.endsWith('ClassExpression') ||
-          name === 'function_declaration' ||
-          name === 'method_definition' ||
-          name === 'class_declaration' ||
-          name === 'function_definition' ||
-          name === 'class_definition'
-        )){
-          const line = state.doc.lineAt(from).number;
-          let nameStr = '';
-          // Try to find the name
-          tree.iterate({
-            enter: (t, f, t2) => {
-              if(t.name === 'identifier' || t.name === 'property_identifier' || t.name === 'function_name' || t.name === 'class_name'){
-                nameStr = text.substring(f, t2);
-              }
-            },
-            from, to
-          });
-          if(nameStr){
-            outline.push({ name: nameStr, line, type: name.includes('Class') ? 'class' : 'function' });
+      enter(ref){
+        if(outline.length >= 200) return false;
+        if(!isFnName(ref.name)) return;
+        const line = state.doc.lineAt(ref.from).number;
+        let nameStr = '';
+        tree.iterate({
+          from: ref.from,
+          to: Math.min(ref.to, ref.from + 400),
+          enter(sub){
+            if(sub.name === 'identifier' || sub.name === 'property_identifier' || sub.name === 'function_name' || sub.name === 'class_name' || sub.name === 'type_identifier'){
+              nameStr = text.slice(sub.from, sub.to);
+              return false;
+            }
           }
+        });
+        if(!nameStr){
+          const lineText = state.doc.lineAt(ref.from).text;
+          const m = /(?:function\*?\s+|class\s+|def\s+|fn\s+|fun\s+|func\s+|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/.exec(lineText);
+          if(m) nameStr = m[1];
         }
-      },
-      from: 0,
-      to: text.length
+        if(!nameStr) return;
+        const isClass = /Class|class/.test(ref.name);
+        const key = ref.name + ':' + nameStr + ':' + line;
+        if(seen.has(key)) return;
+        seen.add(key);
+        outline.push({ name: nameStr, line, type: isClass ? 'class' : 'function' });
+      }
     });
     return outline;
-  } catch(e) {
-    return [];
-  }
+  }catch(e){ return []; }
 }
-
 function jumpToLine(line){
   if(!S.active) return;
-  const l = view.state.doc.line(Math.min(line, view.state.doc.lines));
-  view.dispatch({selection:{anchor:l.from}, scrollIntoView:true});
+  const n = Math.max(1, Math.min(Number(line) || 1, view.state.doc.lines));
+  const l = view.state.doc.line(n);
+  view.dispatch({ selection: { anchor: l.from }, scrollIntoView: true });
   view.focus();
 }
 
-// Run button dropdown
-let runDropdownOpen = false;
-$('#runBtnMain').onclick = () => {
-  runDropdownOpen = !runDropdownOpen;
-  $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
-  $('#runDropdown').classList.toggle('show', runDropdownOpen);
-};
-
-document.querySelectorAll('#runDropdown button').forEach(btn=>{
-  btn.onclick = () => {
-    runDropdownOpen = false;
-    $('#runDropdown').classList.remove('show');
-    $('#runBtnMain').setAttribute('aria-expanded', 'false');
-    const action = btn.dataset.action;
-    if(action === 'run-app') run();
-    else if(action === 'run-file') run();
-    else if(action === 'run-browser') openInBrowser(S.active);
-  };
-});
-
-document.addEventListener('click', e=>{
-  if(runDropdownOpen && !$('#runBtnFloat').contains(e.target)){
-    runDropdownOpen = false;
-    $('#runDropdown').classList.remove('show');
-    $('#runBtnMain').setAttribute('aria-expanded', 'false');
-  }
-});
-
-// Initialize event listeners after DOM is ready
+// Central button wiring for the new UI
 function initEventListeners(){
-  // Header menu (drawer toggle)
-  $('#hdr-menu').onclick = () => toggleSidebar();
+  // Header
+  on('#hdr-menu','click',() => toggleSidebar());
+  on('#scrim','click',() => drawer(0));
+  on('#hdrMore','click',() => openPalette());
+  on('#hdrProjSwitch','click',() => toggleHdrProjSwitch());
+  on('#hdrFind','click',() => { if(S.active) findOpen(); });
+  on('#hdrProblems','click',() => openProblemsSheet());
+  on('#hdrRun','click',() => { if(S.active) run(); });
 
-  // Header project switcher
-  $('#hdrProjSwitch').onclick = () => toggleHdrProjSwitch();
-
-  // Header search
-  $('#hdrFind').onclick = () => openFindFiles(false);
-
-  // Header problems button
-  $('#hdrProblems').onclick = () => {
-    if(!S.active) return;
-    const problems = getProblems(S.active);
-    if(!problems.length){ toast('No problems'); return; }
-    openSheet('Problems', function(){ renderProblemsSheet(problems); });
-  };
-
-  // Header more (command palette)
-  $('#hdrMore').onclick = () => openPalette();
-
-  // Header run button
-  $('#hdrRun').onclick = () => {
-    if(S.active && kind(S.active) === 'html'){
-      runDropdownOpen = !runDropdownOpen;
-      $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
-      $('#runDropdown').classList.toggle('show', runDropdownOpen);
-    } else {
-      run();
-    }
-  };
-
-  // Run dropdown buttons
-  document.querySelectorAll('#runDropdown button').forEach(btn=>{
-    btn.onclick = () => {
-      runDropdownOpen = false;
-      $('#runDropdown').classList.remove('show');
-      $('#runBtnMain').setAttribute('aria-expanded', 'false');
+  // Floating run button + dropdown
+  on('#runBtnMain','click',e => { e.stopPropagation(); setRunDropdown(!runDropdownOpen); });
+  $$('#runDropdown button').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      setRunDropdown(false);
       const action = btn.dataset.action;
-      if(action === 'run-app') run();
-      else if(action === 'run-file') run();
-      else if(action === 'run-browser') openInBrowser(S.active);
-    };
+      if(action === 'run-app') runApp();
+      else if(action === 'run-file') runFileCurrent();
+      else if(action === 'run-browser'){ if(S.active) openInBrowser(S.active); }
+    });
+  });
+  document.addEventListener('click', e => {
+    if(!runDropdownOpen) return;
+    if(e.target && e.target.closest && (e.target.closest('#runBtnFloat') || e.target.closest('#hdrRun'))) return;
+    setRunDropdown(false);
   });
 
-  // Run button dropdown toggle
-  $('#runBtnMain').onclick = () => {
-    runDropdownOpen = !runDropdownOpen;
-    $('#runBtnMain').setAttribute('aria-expanded', runDropdownOpen);
-    $('#runDropdown').classList.toggle('show', runDropdownOpen);
-  };
-
-  // Close dropdown on outside click
-  document.addEventListener('click', (e)=>{
-    if(runDropdownOpen && !$('#runBtnFloat').contains(e.target)){
-      runDropdownOpen = false;
-      $('#runDropdown').classList.remove('show');
-      $('#runBtnMain').setAttribute('aria-expanded', 'false');
-    }
+  // Bottom bar
+  $$('#bottomBar .bottom-bar-item').forEach(btn => {
+    btn.addEventListener('click', () => switchSheet(btn.dataset.sheet));
   });
 
-  // Bottom bar items
-  document.querySelectorAll('#bottomBar .bottom-bar-item').forEach(btn=>{
-    btn.onclick = () => switchSheet(btn.dataset.sheet);
+  // Desktop rail
+  on('#rproj','click',() => toggleSidebar());
+  on('#rsearch','click',() => openFindFiles(false));
+  on('#rrun','click',() => { if(S.active && !$('#rrun').disabled) run(); });
+  on('#rdsg','click',() => { if(S.active && !$('#rdsg').hidden) designerAction(); });
+  on('#rset','click',openSettings);
+  on('#rtheme','click',toggleTheme);
+
+  // Drawer extras
+  on('#pmore','click',() => openPalette());
+  on('#pnew','click',() => {
+    if(V.mode !== 'folder'){ toast('Open a folder first'); return; }
+    const i = $('#nf'); if(!i) return;
+    i.hidden = false; i.value = ''; i.focus();
   });
+  on('#dsg','click',designerAction);
 }
-
-// Initialize bottom bar visibility on mobile
-function updateBottomBarVisibility(){
-  const isMobile = window.matchMedia('(max-width: 719px)').matches;
-  const bottomBar = $('#bottomBar');
-  const runBtnFloat = $('#runBtnFloat');
-  if(bottomBar) bottomBar.hidden = !isMobile;
-  if(runBtnFloat) runBtnFloat.hidden = !isMobile || !S.active || kind(S.active) !== 'html';
-  if($('#runb')) $('#runb').hidden = isMobile;
-  if($('#keys')) $('#keys').hidden = isMobile;
-  if(isMobile && $('#runBtnMain')){
-    $('#runBtnMain').textContent = S.active ? 'Run ' + base(S.active) : 'Run';
-  }
-  // Force reflow to ensure visibility updates
-  if(bottomBar && !bottomBar.hidden) bottomBar.style.display = 'flex';
-}
-
-window.addEventListener('resize', updateBottomBarVisibility);
-
-// Keyboard handling: hide bottom bar and run button when keyboard opens
-let keyboardOpen = false;
-const originalViewportHeight = window.innerHeight;
-window.addEventListener('resize', ()=>{
-  const heightDiff = originalViewportHeight - window.innerHeight;
-  const isKeyboardOpen = heightDiff > 150;
-  if(isKeyboardOpen !== keyboardOpen){
-    keyboardOpen = isKeyboardOpen;
-    $('#bottomBar').style.display = keyboardOpen ? 'none' : 'flex';
-    $('#runBtnFloat').style.display = keyboardOpen ? 'none' : 'block';
-  }
-});
- 
-// Sync recent projects with header
-const originalAddRecent = addRecent;
-addRecent = function(name, id){
-  originalAddRecent(name, id);
-  renderHdrProjList();
-};
-
-const originalLoad = load;
-load = function(){
-  originalLoad();
-  updateBottomBarVisibility();
-  renderHdrProjList();
-};
-
-const originalOpenF = openF;
-openF = function(path){
-  originalOpenF(path);
-  updateBottomBarVisibility();
-};
-
-const originalCloseF = closeF;
-closeF = function(path){
-  originalCloseF(path);
-  updateBottomBarVisibility();
-};
 
 // ---- start ----
 (async()=>{
