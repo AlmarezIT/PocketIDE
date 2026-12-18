@@ -1158,6 +1158,25 @@ function tree(){
         else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
           if(e.key==='ArrowRight'){if(n.dir&&!n.expanded)toggleDir(n.path)}
           else{if(n.dir&&n.expanded)toggleDir(n.path);else openF(dirOf(n.path))}
+        }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+          e.preventDefault();
+          const rows=l.querySelectorAll('.row:not([style*="display: none"])');
+          const idx=Array.from(rows).indexOf(r);
+          const target=rows[idx+(e.key==='ArrowDown'?1:-1)];
+          if(target)target.focus();
+        }else if(e.key==='a'&&(e.ctrlKey||e.metaKey)){
+          e.preventDefault();
+          selectedPaths.clear();
+          kidsOf('').forEach(k=>selectedPaths.add(k.path));
+          tree();
+        }else if(e.key==='Delete'||e.key==='Backspace'){
+          e.preventDefault();
+          if(selectedPaths.size>1){
+            (async()=>{for(const p of selectedPaths){await delNode(V.nodes[p])}load();})();
+          }else{delNode(n);}
+        }else if(e.key==='F2'){
+          e.preventDefault();
+          inlineRename(n);
         }else if(e.key==='c'&&(e.ctrlKey||e.metaKey)){e.preventDefault();copySelected()}
         else if(e.key==='v'&&(e.ctrlKey||e.metaKey)){e.preventDefault();pasteSelected()}
         else if(e.key==='d'&&(e.ctrlKey||e.metaKey)){e.preventDefault();duplicateSelected()}
@@ -1517,7 +1536,37 @@ async function renNode(n){
   load();
 }
 
-// SAF ids include the path, so after a folder is renamed or moved every descendant id
+// Inline rename in tree (F2 or click on selected name)
+function inlineRename(n){
+  const row=$('#fl .row[data-path="'+n.path+'"]');
+  if(!row)return;
+  const nameSpan=row.children[2];
+  const oldName=n.name;
+  const input=document.createElement('input');
+  input.type='text';
+  input.value=oldName;
+  input.style.cssText='flex:1;padding:0 4px;border:1px solid var(--ac);border-radius:4px;font:inherit;outline:none';
+  nameSpan.replaceWith(input);
+  input.focus();
+  input.select();
+  
+  const finish=()=>{
+    const newName=input.value.trim().replace(/[\/\\]/g,'');
+    input.replaceWith(nameSpan);
+    nameSpan.textContent=n.name;
+    if(newName&&newName!==oldName){
+      renNode({...n,name:newName});
+    }else{
+      nameSpan.textContent=oldName;
+    }
+  };
+  
+  input.addEventListener('blur',finish);
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){input.blur()}
+    else if(e.key==='Escape'){input.value=oldName;input.blur()}
+  });
+}
 // is stale. Drop them and rebuild the ones the open tabs need.
 async function rebase(path){
   const expanded=Object.keys(V.nodes).filter(k=>k.startsWith(path+'/')&&V.nodes[k].dir&&V.nodes[k].expanded);
