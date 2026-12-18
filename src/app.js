@@ -1978,6 +1978,126 @@ function openSettings(){drawer(0);syncSettings();$('#es').hidden=false}
 on('#edb','click',openSettings);on('#ex','click',()=>{$('#es').hidden=true});
 on('#fminus','click',()=>{ED.font=Math.max(12,ED.font-1);applyED()});
 on('#fplus','click',()=>{ED.font=Math.min(24,ED.font+1);applyED()});
+on('#csstb','click',()=>{$('#es').hidden=true;$('#csstools').hidden=false;ctabSwitch('color')});
+on('#cstx','click',()=>{$('#csstools').hidden=true});
+
+// CSS tools tab switching
+function ctabSwitch(name){
+  $$('.ctab').forEach(b=>b.classList.toggle('on',b.dataset.ctab===name));
+  $$('.cspanel').forEach(p=>p.hidden=true);
+  $('#csp-'+name).hidden=false;
+}
+$$('.ctab').forEach(b=>b.addEventListener('click',()=>ctabSwitch(b.dataset.ctab)));
+
+// ---- Color Picker ----
+const cpInput=$('#csc-picker');const cpHex=$('#csc-hex');const cpRgb=$('#csc-rgb');const cpPreview=$('#csc-preview');const cpOpacity=$('#csc-opacity');const cpOpacityVal=$('#csc-opacity-val');
+function cpUpdate(){
+  const c=cpInput.value;cpHex.textContent=c;cpPreview.style.backgroundColor=c;
+  const r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16);
+  cpRgb.textContent=`rgb(${r}, ${g}, ${b})`;
+  const o=cpOpacity.value/100;cpOpacityVal.textContent=Math.round(o*100)+'%';
+  cpPreview.style.backgroundColor=`rgba(${r},${g},${b},${o})`;
+}
+cpInput.addEventListener('input',cpUpdate);
+cpOpacity.addEventListener('input',cpUpdate);
+on('#cst-insert-color','click',()=>{
+  const c=cpInput.value;const o=cpOpacity.value/100;
+  const val=o<1?`rgba(${parseInt(c.slice(1,3),16)},${parseInt(c.slice(3,5),16)},${parseInt(c.slice(5,7),16)},${o})`:c;
+  insertCSSValue(val);
+  $('#csstools').hidden=true;
+});
+
+// ---- Gradient Generator ----
+const sgFrom=$('#csg-from');const sgTo=$('#csg-to');const sgDir=$('#csg-dir');
+const sgFromHex=$('#csg-from-hex');const sgToHex=$('#csg-to-hex');const sgPreview=$('#csg-preview');
+function sgUpdate(){
+  sgFromHex.textContent=sgFrom.value;sgToHex.textContent=sgTo.value;
+  sgPreview.style.background=`linear-gradient(${sgDir.value},${sgFrom.value},${sgTo.value})`;
+}
+sgFrom.addEventListener('input',sgUpdate);sgTo.addEventListener('input',sgUpdate);sgDir.addEventListener('change',sgUpdate);
+on('#cst-insert-gradient','click',()=>{
+  insertCSSValue(`linear-gradient(${sgDir.value},${sgFrom.value},${sgTo.value})`);
+  $('#csstools').hidden=true;
+});
+
+// ---- Box Shadow Generator ----
+const shX=$('#cssh-x');const shY=$('#cssh-y');const shBlur=$('#cssh-blur');const shSpread=$('#cssh-spread');const shColor=$('#cssh-color');const shHex=$('#cssh-hex');const shPreview=$('#cssh-preview');
+function shUpdate(){
+  shHex.textContent=shColor.value;
+  shPreview.style.boxShadow=`${shX.value}px ${shY.value}px ${shBlur.value}px ${shSpread.value}px ${shColor.value}`;
+}
+[shX,shY,shBlur,shSpread,shColor].forEach(el=>el.addEventListener('input',shUpdate));
+on('#cst-insert-shadow','click',()=>{
+  insertCSSValue(`${shX.value}px ${shY.value}px ${shBlur.value}px ${shSpread.value}px ${shColor.value}`);
+  $('#csstools').hidden=true;
+});
+
+// ---- Border Radius Editor ----
+const rAll=$('#csr-all');const rTl=$('#csr-tl');const rTr=$('#csr-tr');const rBr=$('#csr-br');const rBl=$('#csr-bl');const rPreview=$('#csr-preview');
+function rUpdate(){
+  const v=rAll.value;rTl.value=v;rTr.value=v;rBr.value=v;rBl.value=v;
+  rPreview.style.borderRadius=v+'px';
+}
+rAll.addEventListener('input',rUpdate);
+[rTl,rTr,rBr,rBl].forEach(el=>el.addEventListener('input',()=>{
+  rPreview.style.borderRadius=rTl.value+'px '+rTr.value+'px '+rBr.value+'px '+rBl.value+'px';
+}));
+on('#cst-insert-radius','click',()=>{
+  insertCSSValue(`${rTl.value}px ${rTr.value}px ${rBr.value}px ${rBl.value}px`);
+  $('#csstools').hidden=true;
+});
+
+// ---- Flexbox Helper ----
+const fDir=$('#csf-dir');const fJustify=$('#csf-justify');const fAlign=$('#csf-align');const fPreview=$('#csflex-preview');
+function fUpdate(){
+  fPreview.style.display='flex';
+  fPreview.style.flexDirection=fDir.value;
+  fPreview.style.justifyContent=fJustify.value;
+  fPreview.style.alignItems=fAlign.value;
+}
+[fDir,fJustify,fAlign].forEach(el=>el.addEventListener('change',fUpdate));
+on('#cst-insert-flex','click',()=>{
+  insertCSSValue(`display:flex;flex-direction:${fDir.value};justify-content:${fJustify.value};align-items:${fAlign.value}`);
+  $('#csstools').hidden=true;
+});
+
+// ---- CSS Variables ----
+let cssVars=[{name:'--primary',value:'#3574f0'},{name:'--secondary',value:'#2f65d9'},{name:'--bg',value:'#1e1f22'},{name:'--text',value:'#e8eaed'}];
+const varList=$('#csv-list');const varName=$('#csv-varname');const varValue=$('#csv-varvalue');
+function varRender(){
+  varList.innerHTML='';
+  for(const v of cssVars){
+    const item=document.createElement('div');item.className='csv-item';
+    item.innerHTML=`<span>${v.name}</span><span style="color:${v.value}">${v.value}</span><button class="csv-del" data-var="${v.name}" style="background:transparent;border:none;color:var(--dm);cursor:pointer">×</button>`;
+    item.querySelector('.csv-del').onclick=e=>{e.stopPropagation();cssVars=cssVars.filter(x=>x.name!==v.name);varRender();};
+    varList.appendChild(item);
+  }
+}
+on('#csv-add','click',()=>{
+  const n=varName.value.trim();const v=varValue.value.trim();
+  if(!n||!v)return;
+  if(!n.startsWith('--'))varName.value='--'+n;
+  cssVars.push({name:n.startsWith('--')?n:'--'+n,value:v});
+  varName.value='';varValue.value='';varRender();
+});
+on('#cst-insert-var','click',()=>{
+  const sel=$('#csv-list .csv-item');const first=cssVars[0];
+  if(first)insertCSSValue(`var(${first.name})`);
+  $('#csstools').hidden=true;
+});
+varRender();
+
+// Insert value into active CSS editor
+function insertCSSValue(val){
+  if(S.active&&kind(S.active)==='css'){
+    view.focus();
+    const {state}=view;const {selection}=state;
+    const head=selection.main.head;
+    view.dispatch({changes:{from:head,to:head,insert:val},selection:{anchor:head+val.length,head:head+val.length},userEvent:'input.type'});
+  }else{
+    toast('Open a CSS file to insert values');
+  }
+}
 $$('#tabseg button').forEach(b=>b.addEventListener('click',()=>{ED.tab=+b.dataset.tab;applyED()}));
 on('#sw','change',()=>{ED.wrap=$('#sw').checked;applyED()});
 on('#sn','change',()=>{ED.gut=$('#sn').checked;applyED()});

@@ -241,6 +241,29 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .stg .seg button{height:30px;min-width:38px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font:13px var(--mono)}
 .stg .seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
 .stg input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--ac);flex:none}
+
+/* ---- CSS Visual Tools panel ---- */
+.cstabs{display:flex;gap:4px;margin-bottom:12px;overflow-x:auto}
+.ctab{background:var(--pn);border:1px solid var(--ln);border-radius:6px;color:var(--dm);font-size:12px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.ctab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.cspanel{display:flex;flex-direction:column;gap:10px;padding:4px 0;max-height:420px;overflow-y:auto}
+.csrow{display:flex;align-items:center;gap:10px}
+.csrow label{min-width:90px;font-size:12px;color:var(--dm)}
+.csrow input, .csrow select{flex:1;height:32px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12px;padding:0 8px}
+.cswatch{width:40px;height:40px;border-radius:8px;border:1px solid var(--ln);margin:0 auto}
+.cspreview{height:60px;border-radius:8px;border:1px solid var(--ln);margin:0 auto;background:linear-gradient(90deg,#3574f0,#2f65d9)}
+.cssh-preview{width:120px;height:80px;border-radius:8px;border:1px solid var(--ln);margin:0 auto;background:#fff;box-shadow:0 4px 8px #00000040}
+.csr-preview{width:100px;height:60px;border-radius:8px;border:1px solid var(--ln);margin:0 auto;background:#fff}
+.csflex-preview{width:160px;height:80px;border:1px solid var(--ln);margin:0 auto;display:flex;flex-direction:row;justify-content:flex-start;align-items:stretch;background:#fff}
+.csflex-preview > div{flex:1;background:var(--ac);margin:4px}
+.csv-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
+.csv-item{display:flex;align-items:center;gap:10px;padding:6px 8px;background:var(--pn);border:1px solid var(--ln);border-radius:6px;font-size:12px}
+.csv-item span:first-child{flex:1;font-family:var(--mono);color:var(--ac)}
+.csv-buttons{display:flex;gap:6px;margin-top:4px}
+.cst-btn{background:transparent;border:1px solid var(--ln);border-radius:6px;color:var(--dm);font-size:12px;padding:6px 12px;cursor:pointer}
+.cst-btn:hover{background:var(--pn2)}
+.cst-btn.cst-insert{background:var(--ac);color:#fff;border-color:var(--ac)}
+.cst-btn.cst-insert:hover{background:#2f65d9}
 .sbtn{height:30px;padding:0 11px;border-radius:4px;border:1px solid var(--ln);background:var(--pn);color:var(--fg);font-size:12.5px;flex:none}
 .qkrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--ln);cursor:pointer}
 .qkrow:active{background:var(--sel)}
@@ -964,6 +987,63 @@ input.swrange:disabled{cursor:default}
     <label class="srow"><span>Large text</span><input type="checkbox" id="slt"></label>
     <div class="srow"><span>Key bar</span><button id="kbb" class="sbtn">Customize…</button></div>
     <label class="srow"><span>Open HTML in browser</span><input type="checkbox" id="sob"></label>
+    <div class="srow"><span>CSS Tools</span><button id="csstb" class="sbtn">Open…</button></div>
+  </div>
+</section>
+<!-- CSS Visual Tools panel -->
+<section class="sc" id="csstools" role="dialog" aria-modal="true" aria-label="CSS Visual Tools" hidden>
+  <div class="rh"><span><b>CSS Visual Tools</b></span><button id="cstx" aria-label="Close CSS tools"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="cstabs">
+    <button class="ctab on" data-ctab="color">Color Picker</button>
+    <button class="ctab" data-ctab="gradient">Gradient</button>
+    <button class="ctab" data-ctab="shadow">Box Shadow</button>
+    <button class="ctab" data-ctab="radius">Border Radius</button>
+    <button class="ctab" data-ctab="flex">Flexbox</button>
+    <button class="ctab" data-ctab="vars">CSS Variables</button>
+  </div>
+  <div class="cspanel" id="csp-color">
+    <div class="csrow"><label>Color:</label><input id="csc-picker" type="color" value="#3574f0"><span id="csc-hex">#3574f0</span><span id="csc-rgb">rgb(53, 116, 240)</span></div>
+    <div class="csrow"><label>Opacity:</label><input type="range" min="0" max="100" value="100" id="csc-opacity"><span id="csc-opacity-val">100%</span></div>
+    <div class="csrow"><div class="cswatch" id="csc-preview"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-color">Insert Color</button></div>
+  </div>
+  <div class="cspanel hidden" id="csp-gradient">
+    <div class="csrow"><label>From:</label><input type="color" id="csg-from" value="#3574f0"><span id="csg-from-hex">#3574f0</span></div>
+    <div class="csrow"><label>To:</label><input type="color" id="csg-to" value="#2f65d9"><span id="csg-to-hex">#2f65d9</span></div>
+    <div class="csrow"><label>Direction:</label><select id="csg-dir"><option>to right</option><option>to left</option><option>to bottom</option><option>to top</option><option>to bottom right</option><option>to top left</option></select></div>
+    <div class="csrow"><div class="cspreview" id="csg-preview"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-gradient">Insert Gradient</button></div>
+  </div>
+  <div class="cspanel hidden" id="csp-shadow">
+    <div class="csrow"><label>Offset X:</label><input type="number" id="cssh-x" value="0" min="-50" max="50"><span>px</span></div>
+    <div class="csrow"><label>Offset Y:</label><input type="number" id="cssh-y" value="4" min="-50" max="50"><span>px</span></div>
+    <div class="csrow"><label>Blur:</label><input type="number" id="cssh-blur" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><label>Spread:</label><input type="number" id="cssh-spread" value="0" min="-20" max="20"><span>px</span></div>
+    <div class="csrow"><label>Color:</label><input type="color" id="cssh-color" value="#00000040"><span id="cssh-hex">#00000040</span></div>
+    <div class="csrow"><div class="cssh-preview" id="cssh-preview"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-shadow">Insert Box Shadow</button></div>
+  </div>
+  <div class="cspanel hidden" id="csp-radius">
+    <div class="csrow"><label>All corners:</label><input type="number" id="csr-all" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><label>Top-left:</label><input type="number" id="csr-tl" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><label>Top-right:</label><input type="number" id="csr-tr" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><label>Bottom-right:</label><input type="number" id="csr-br" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><label>Bottom-left:</label><input type="number" id="csr-bl" value="8" min="0" max="100"><span>px</span></div>
+    <div class="csrow"><div class="csr-preview" id="csr-preview"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-radius">Insert Border Radius</button></div>
+  </div>
+  <div class="cspanel hidden" id="csp-flex">
+    <div class="csrow"><label>Direction:</label><select id="csf-dir"><option>row</option><option>row-reverse</option><option>column</option><option>column-reverse</option></select></div>
+    <div class="csrow"><label>Justify:</label><select id="csf-justify"><option>flex-start</option><option>flex-end</option><option>center</option><option>space-between</option><option>space-around</option></select></div>
+    <div class="csrow"><label>Align items:</label><select id="csf-align"><option>stretch</option><option>flex-start</option><option>flex-end</option><option>center</option><option>baseline</option></select></div>
+    <div class="csrow"><div class="csflex-preview" id="csflex-preview"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-flex">Insert Flexbox</button></div>
+  </div>
+  <div class="cspanel hidden" id="csp-vars">
+    <div class="csrow"><label>Variable name:</label><input type="text" id="csv-varname" placeholder="--primary"><span id="csv-varname-hint">e.g. --primary</span></div>
+    <div class="csrow"><label>Value:</label><input type="text" id="csv-varvalue" placeholder="#3574f0"><span id="csv-varvalue-hint">e.g. #3574f0</span></div>
+    <div class="csrow"><div class="csv-list" id="csv-list"></div></div>
+    <div class="csbuttons"><button class="cst-btn cst-insert" id="cst-insert-var">Insert var()</button><button class="cst-btn" id="csv-add">Add Variable</button></div>
   </div>
 </section>
 <section class="sc" id="kb" role="dialog" aria-modal="true" aria-label="Key bar settings" hidden>
