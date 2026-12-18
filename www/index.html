@@ -117,6 +117,26 @@ img.elogo{width:54px;height:54px;border-radius:12px;margin-bottom:6px;display:bl
 .recent .rdel{width:var(--touch-target);height:var(--touch-target);border-radius:var(--radius-md);border:1px solid var(--ln);background:transparent;color:var(--dm);font-size:14px;display:grid;place-items:center;min-height:var(--touch-target);min-width:var(--touch-target)}
 .recent .rdel:active{background:var(--danger);color:#fff}
 .treenote{padding:14px;color:var(--dm);font-size:12px;line-height:1.5}
+/* ---- welcome dashboard ---- */
+.emp-actions{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.emp-actions .pri{flex:1;min-width:150px}
+.emp-section{width:100%;max-width:520px;margin-top:18px;text-align:left}
+.emp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.emp-head b{font-size:14px;font-weight:600;color:var(--fg)}
+.emp-small{background:transparent;border:1px solid var(--ln);border-radius:var(--radius-md);color:var(--dm);font-size:11px;padding:4px 10px;cursor:pointer}
+.emp-small:active{background:var(--sel)}
+.emp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.emp-card{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--ln);border-radius:var(--radius-md);background:var(--pn);color:var(--fg);cursor:pointer;min-height:120px}
+.emp-card:active{background:var(--sel)}
+.emp-card-top{display:flex;align-items:center;gap:8px}
+.emp-card-icon{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:16px;flex:none}
+.emp-card-name{font-size:13px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.emp-card-meta{font-size:11px;color:var(--dm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emp-card-actions{display:flex;gap:6px;margin-top:6px}
+.emp-card-actions button{flex:1;background:transparent;border:1px solid var(--ln);border-radius:var(--radius-sm);color:var(--dm);font-size:10px;padding:5px 6px;cursor:pointer}
+.emp-card-actions button:active{background:var(--sel)}
+.emp-card-actions button.pin{color:var(--ac)}
+.emp-empty{padding:12px;font-size:12.5px;color:var(--dm);text-align:center;border-radius:var(--radius-md);background:var(--pn2)}
 #ed{flex:1;min-width:0;display:flex;flex-direction:column}.cm-editor{flex:1;min-height:0}
 /* ---- run tool window ---- */
 .rn{height:38%;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--ln)}
@@ -872,13 +892,37 @@ input.swrange:disabled{cursor:default}
 <main class="ed"><div id="ed"></div><div class="dsg" id="designer" hidden></div><div class="empty" id="emp" hidden>
   <img class="elogo" src="logo.png" alt="" aria-hidden="true">
   <b>Welcome to Pocket Code</b>
-  <p>Pocket Code edits files directly in a folder on your phone. Open a folder to start a project or create a file.</p>
-  <button id="of2">Open folder…</button>
-  <p class="ehint">With a hardware keyboard: Ctrl+P for files, Ctrl+Shift+P for all actions.</p>
-  <div class="recent" id="recent" hidden>
-    <b style="display:block;margin:8px 0 4px;font-size:11px;color:var(--dm);text-transform:uppercase;letter-spacing:.06em">Recent projects</b>
-    <div id="recentList"></div>
+  <p id="empSubtitle">Open a folder to start editing, or create a new project from a template.</p>
+  <div class="emp-actions">
+    <button id="of2" class="pri">Open folder…</button>
+    <button id="empNew" class="pri">New project…</button>
   </div>
+  <section class="emp-section" id="empPinned" hidden>
+    <div class="emp-head">
+      <b>Pinned projects</b>
+      <button id="empPinManage" class="emp-small">Manage</button>
+    </div>
+    <div class="emp-grid" id="empPinnedGrid"></div>
+    <div class="emp-empty" id="empPinnedEmpty" hidden>No pinned projects yet. Pin a recent project to keep it here.</div>
+  </section>
+  <section class="emp-section" id="empRecent" hidden>
+    <div class="emp-head">
+      <b>Recent projects</b>
+      <button id="empRecentManage" class="emp-small">Manage</button>
+    </div>
+    <div class="emp-grid" id="empRecentGrid"></div>
+    <div class="emp-empty" id="empRecentEmpty" hidden>No recent projects yet.</div>
+  </section>
+  <section class="emp-section" id="empExamples" hidden>
+    <div class="emp-head"><b>Example projects</b></div>
+    <div class="emp-grid" id="empExamplesGrid"></div>
+  </section>
+  <section class="emp-section" id="empQuick" hidden>
+    <div class="emp-head"><b>Quick start</b></div>
+    <div class="emp-grid" id="empQuickGrid"></div>
+  </section>
+  <p class="ehint">With a hardware keyboard: Ctrl+P for files, Ctrl+Shift+P for all actions.</p>
+  <div class="recent" id="recent" hidden><div id="recentList"></div></div>
 </div></main>
 <section class="rn" id="rn" aria-label="Run output" hidden>
   <div class="rh"><span><svg class="rico" aria-hidden="true" style="color:var(--run)"><use href="#i-play"/></svg>Run: <b id="rt"></b></span><button id="rx" aria-label="Close run panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>

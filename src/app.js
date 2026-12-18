@@ -160,10 +160,11 @@ function resetWorkspace(){
   rawForms.clear();if(designer)designer.reset();
   $('#bn').hidden=true;bnRun=null;
   $('#rn').hidden=true;$('#fd').hidden=true;$('#qk').hidden=true;$('#ff').hidden=true;$('#np').hidden=true;
-  $('#designer').hidden=true;$('#ed').hidden=false;$('#recent').hidden=true;
+  $('#designer').hidden=true;$('#ed').hidden=false;
   try{LivePreview.stop()}catch(e){}
   try{closeSheet();setActiveSheet(null)}catch(e){}
   const pc=$('#hdrProblemsCount');if(pc){pc.hidden=true;pc.textContent='0'}
+  const oldRecent=$('#recent');if(oldRecent)oldRecent.hidden=true;
 }
 
 async function mount(root){
@@ -206,7 +207,193 @@ function addRecent(name,id){
 }
 function removeRecent(id){recentProjects=recentProjects.filter(r=>r.id!==id);saveRecent()}
 loadRecent();
-const cfgC=new Compartment(),gutC=new Compartment();
+
+// ---- pinned projects (welcome dashboard) ----
+const PK='pc8';
+const MAX_PINNED=12;
+let pinnedProjects=[];
+function loadPinned(){try{pinnedProjects=JSON.parse(localStorage.getItem(PK))||[]}catch(e){pinnedProjects=[]}}
+function savePinned(){try{localStorage.setItem(PK,JSON.stringify(pinnedProjects))}catch(e){}}
+function addPinned(id,name,language){
+  pinnedProjects=pinnedProjects.filter(p=>p.id!==id);
+  pinnedProjects.unshift({id,name,language,time:Date.now()});
+  if(pinnedProjects.length>MAX_PINNED)pinnedProjects.length=MAX_PINNED;
+  savePinned();
+}
+function removePinned(id){pinnedProjects=pinnedProjects.filter(p=>p.id!==id);savePinned()}
+function togglePinned(id,name,language){
+  const idx=pinnedProjects.findIndex(p=>p.id===id);
+  if(idx>=0){removePinned(id);return false}
+  addPinned(id,name,language);
+  return true;
+}
+function isPinned(id){return pinnedProjects.some(p=>p.id===id)}
+loadPinned();
+
+// ---- project language detection for welcome cards ----
+const LANG_BY_FILE={
+  'package.json':'js','tsconfig.json':'ts','pom.xml':'java','build.gradle':'java',
+  'build.gradle.kts':'kt','settings.gradle.kts':'kt','Cargo.toml':'rs','go.mod':'go',
+  'composer.json':'php','requirements.txt':'py','pyproject.toml':'py','Makefile':'c',
+  'CMakeLists.txt':'cpp','*.csproj':'cs','schema.sql':'sql','docker-compose.yml':'yaml',
+  '.github/workflows/*.yml':'yaml'
+};
+function detectProjectLanguage(files){
+  const names=Object.keys(files||{});
+  for(const pattern of Object.keys(LANG_BY_FILE)){
+    if(pattern.startsWith('*.')){
+      const ext=pattern.slice(1);
+      if(names.some(n=>n.endsWith(ext)))return LANG_BY_FILE[pattern];
+    }else if(names.includes(pattern))return LANG_BY_FILE[pattern];
+  }
+  return null;
+}
+function languageName(id){
+  const lang=getLanguage(id);
+  return lang?lang.name:'Plain text';
+}
+function languageIconHtml(id){
+  const [color,label,tc]=languageIcon(id);
+  return '<i class="fi" aria-hidden="true" data-t="'+label+'" style="background:'+color+';color:'+tc+'"></i>';
+}
+
+// ---- welcome dashboard rendering ----
+function renderWelcomeDashboard(){
+  const pinnedGrid=$('#empPinnedGrid');const recentGrid=$('#empRecentGrid');
+  const examplesGrid=$('#empExamplesGrid');const quickGrid=$('#empQuickGrid');
+  const pinnedSec=$('#empPinned');const recentSec=$('#empRecent');
+  const examplesSec=$('#empExamples');const quickSec=$('#empQuick');
+  const pinnedEmpty=$('#empPinnedEmpty');const recentEmpty=$('#empRecentEmpty');
+
+  if(pinnedGrid && pinnedSec && pinnedEmpty){
+    pinnedGrid.innerHTML='';
+    if(pinnedProjects.length===0){pinnedSec.hidden=true;pinnedEmpty.hidden=false;}
+    else{
+      pinnedSec.hidden=false;pinnedEmpty.hidden=true;
+      for(const p of pinnedProjects){
+        const card=document.createElement('div');card.className='emp-card';
+        card.innerHTML=
+          '<div class="emp-card-top">'+
+          '<div class="emp-card-icon">'+languageIconHtml(p.language||'txt')+'</div>'+
+          '</div>'+
+          '<div class="emp-card-name">'+(p.name||'Project')+'</div>'+
+          '<div class="emp-card-meta">'+languageName(p.language||'txt')+' · '+formatRelative(p.time||0)+'</div>'+
+          '<div class="emp-card-actions">'+
+          '<button class="pin" aria-label="Unpin '+ (p.name||'project')+'">✓</button>'+
+          '<button aria-label="Open '+ (p.name||'project')+'">Open</button>'+
+          '</div>';
+        const openBtn=card.querySelector('button[aria-label^="Open"]');
+        const pinBtn=card.querySelector('button.pin');
+        openBtn.onclick=e=>{e.stopPropagation();pickFolderById(p.id,p.name);};
+        pinBtn.onclick=e=>{e.stopPropagation();togglePinned(p.id,p.name,p.language);renderWelcomeDashboard();};
+        card.onclick=e=>{if(e.target===openBtn||e.target===pinBtn)return;pickFolderById(p.id,p.name);};
+        pinnedGrid.appendChild(card);
+      }
+    }
+  }
+
+  if(recentGrid && recentSec && recentEmpty){
+    recentGrid.innerHTML='';
+    if(recentProjects.length===0){recentSec.hidden=true;recentEmpty.hidden=false;}
+    else{
+      recentSec.hidden=false;recentEmpty.hidden=true;
+      for(const r of recentProjects){
+        const card=document.createElement('div');card.className='emp-card';
+        const pinned=isPinned(r.id);
+        card.innerHTML=
+          '<div class="emp-card-top">'+
+          '<div class="emp-card-icon">'+languageIconHtml(r.language||'txt')+'</div>'+
+          '</div>'+
+          '<div class="emp-card-name">'+(r.name||'Project')+'</div>'+
+          '<div class="emp-card-meta">'+languageName(r.language||'txt')+' · '+formatRelative(r.time||0)+'</div>'+
+          '<div class="emp-card-actions">'+
+          '<button class="pin" aria-label="'+(pinned?'Unpin':'Pin')+' '+ (r.name||'project')+'">'+(pinned?'✓':'+')+'</button>'+
+          '<button aria-label="Open '+ (r.name||'project')+'">Open</button>'+
+          '</div>';
+        const openBtn=card.querySelector('button[aria-label^="Open"]');
+        const pinBtn=card.querySelector('button.pin');
+        openBtn.onclick=e=>{e.stopPropagation();pickFolderById(r.id,r.name);};
+        pinBtn.onclick=e=>{e.stopPropagation();togglePinned(r.id,r.name,r.language);renderWelcomeDashboard();};
+        card.onclick=e=>{if(e.target===openBtn||e.target===pinBtn)return;pickFolderById(r.id,r.name);};
+        recentGrid.appendChild(card);
+      }
+    }
+  }
+
+  if(examplesGrid && examplesSec){
+    examplesGrid.innerHTML='';
+    examplesSec.hidden=false;
+    const ex=TEMPLATES.slice(0,6);
+    for(const t of ex){
+      const card=document.createElement('div');card.className='emp-card';
+      card.innerHTML=
+        '<div class="emp-card-top">'+
+        '<div class="emp-card-icon">'+languageIconHtml(t.main||'txt')+'</div>'+
+        '</div>'+
+        '<div class="emp-card-name">'+t.name+'</div>'+
+        '<div class="emp-card-meta">'+t.group+' · '+(Object.keys(t.files||{}).length)+(Object.keys(t.files||{}).length===1?' file':' files')+'</div>'+
+        '<div class="emp-card-actions">'+
+        '<button aria-label="Create '+ t.name+'">Create</button>'+
+        '</div>';
+      const btn=card.querySelector('button');
+      btn.onclick=e=>{e.stopPropagation();openNewProjectFromTemplate(t.id);};
+      examplesGrid.appendChild(card);
+    }
+  }
+
+  if(quickGrid && quickSec){
+    quickGrid.innerHTML='';
+    quickSec.hidden=false;
+    const items=[
+      {label:'Open folder…',icon:'📂',run:pickFolder},
+      {label:'New project…',icon:'🆕',run:()=>openNewProject()},
+      {label:'Open file…',icon:'📄',run:()=>{toast('Open file from the Project drawer')}},
+      {label:'Settings…',icon:'⚙️',run:openSettings}
+    ];
+    for(const it of items){
+      const card=document.createElement('div');card.className='emp-card';
+      card.innerHTML=
+        '<div class="emp-card-top">'+
+        '<div class="emp-card-icon" style="background:transparent;font-size:20px">'+it.icon+'</div>'+
+        '</div>'+
+        '<div class="emp-card-name">'+it.label+'</div>'+
+        '<div class="emp-card-actions">'+
+        '<button aria-label="'+it.label+'">Go</button>'+
+        '</div>';
+      const btn=card.querySelector('button');
+      btn.onclick=e=>{e.stopPropagation();it.run();};
+      quickGrid.appendChild(card);
+    }
+  }
+
+  const sub=$('#empSubtitle');if(sub){
+    const total=recentProjects.length+pinnedProjects.length;
+    sub.textContent=total?total+' project'+(total!==1?'s':'')+' available · Open a folder or create a new one':'Open a folder to start editing, or create a new project from a template.';
+  }
+}
+
+function formatRelative(ts){
+  if(!ts)return '—';
+  const d=Date.now()-ts;
+  const m=Math.floor(d/60000),h=Math.floor(d/3600000),D=Math.floor(d/86400000);
+  if(m<1)return 'Just now';
+  if(m<60)return m+'m ago';
+  if(h<24)return h+'h ago';
+  return D+'d ago';
+}
+
+function openNewProjectFromTemplate(tid){
+  const t=TEMPLATES.find(x=>x.id===tid)||TEMPLATES[0];
+  if(V.mode!=='folder'){toast('Open a folder first');return}
+  drawer(0);
+  npSel=tid;
+  $('#nps').textContent=V.root.name;
+  $('#npn').value=suggestName(t);
+  tplRows();
+  $('#npc').textContent='Create '+t.name;
+  $('#np').hidden=false;
+  setTimeout(()=>{const i=$('#npn');i.focus();i.select()},40);
+}
 const cfgExt=()=>[EditorState.tabSize.of(ED.tab),ED.wrap?EditorView.lineWrapping:[],
   EditorView.theme({'&':{fontSize:ED.font+'px'},'.cm-scroller':{lineHeight:Math.round(ED.font*1.5)+'px'}})];
 const gutExt=()=>ED.gut?[lineNumbers(),highlightActiveLineGutter(),foldGutter()]:[];
@@ -513,6 +700,7 @@ function syncModeUI(){
   if(!inFolder&&dsg)dsg.hidden=true;
   renderNav();
   syncHeader();
+  if(!inFolder)renderWelcomeDashboard();
 }
 
 function tree(){
