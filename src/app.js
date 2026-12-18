@@ -33,6 +33,7 @@ import {isFormFile,newForm,serializeForm,generateJava,javaPathFor,classNameFromF
 import {createDesigner} from './designer.js';
 import { convertJavaToForm } from './converter.mjs';
 import { getLinter, lintText } from './lint.mjs';
+import { getLanguage, languageForPath, languageForExtension, allLanguages, isRunnable, hasLint, hasFormat, languageIcon } from './languages.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const $=s=>document.querySelector(s);
