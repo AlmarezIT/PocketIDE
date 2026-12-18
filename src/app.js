@@ -672,9 +672,20 @@ const cssAutocomplete=ViewPlugin.fromClass(class{
     const view=this.view;const state=view.state;
     const {selection}=state;const head=selection.main.head;
     const before=state.doc.sliceString(Math.max(0,head-60),head);
-    const m=before.match(/([\w-]+)\s*:\s*([\w-]*)$/);
+    const m=before.match(/([\w-]+)\s*:\s*([\w-()]*)$/);
     if(!m)return;
     const prop=m[1].toLowerCase();const val=m[2].toLowerCase();
+    // CSS custom property var(--name) completion
+    if(val.startsWith('var(')){
+      const inner=val.slice(4);
+      const vars=['--primary','--secondary','--accent','--bg','--surface','--text','--text-muted','--border','--danger','--ok','--run','--radius-md','--radius-lg','--touch-target'];
+      const match=vars.filter(v=>v.startsWith('var(--'+inner));
+      if(match.length){
+        const insert=match[0].slice('var(--'.length+inner.length);
+        view.dispatch({changes:{from:head,to:head,insert:insert+')'},selection:{anchor:head+insert.length+1,head:head+insert.length+1},userEvent:'input.type'});
+        return;
+      }
+    }
     const opts=CSS_VALUES[prop];
     if(!opts)return;
     const match=opts.filter(o=>o.startsWith(val));
@@ -682,6 +693,38 @@ const cssAutocomplete=ViewPlugin.fromClass(class{
       const insert=match[0].slice(val.length);
       view.dispatch({changes:{from:head,to:head,insert},selection:{anchor:head+insert.length,head:head+insert.length},userEvent:'input.type'});
       return;
+    }
+    // Color value autocomplete for color-like properties
+    if(['color','background-color','background','border-color','outline-color','caret-color'].includes(prop)){
+      const namedColors={
+        'red':'#ff0000','green':'#008000','blue':'#0000ff','black':'#000000','white':'#ffffff',
+        'gray':'#808080','grey':'#808080','yellow':'#ffff00','orange':'#ffa500','purple':'#800080',
+        'pink':'#ffc0cb','brown':'#a52a2a','cyan':'#00ffff','magenta':'#ff00ff','lime':'#00ff00',
+        'navy':'#000080','teal':'#008080','olive':'#808000','maroon':'#800000','silver':'#c0c0c0',
+        'gold':'#ffd700','indigo':'#4b0082','violet':'#ee82ee','turquoise':'#40e0d0','crimson':'#dc143c'
+      };
+      const valLower=val.toLowerCase();
+      const colorMatch=Object.keys(namedColors).filter(c=>c.startsWith(valLower));
+      if(colorMatch.length&&colorMatch.length<Object.keys(namedColors).length){
+        const hex=namedColors[colorMatch[0]];
+        view.dispatch({changes:{from:head,to:head,insert:hex},selection:{anchor:head+hex.length,head:head+hex.length},userEvent:'input.type'});
+        return;
+      }
+      // Hex shorthand: #f -> #ff0000 etc.
+      const hexMatch=val.match(/^#([0-9a-f]{0,6})$/);
+      if(hexMatch){
+        const digits=hexMatch[1];
+        if(digits.length===1){
+          const full='#'+digits.repeat(6);
+          view.dispatch({changes:{from:head,to:head,insert:full.slice(digits.length+1)},selection:{anchor:head+full.length-digits.length-1,head:head+full.length-digits.length-1},userEvent:'input.type'});
+          return;
+        }
+        if(digits.length===3){
+          const full='#'+digits.split('').map(d=>d+d).join('');
+          view.dispatch({changes:{from:head,to:head,insert:full.slice(4)},selection:{anchor:head+full.length-4,head:head+full.length-4},userEvent:'input.type'});
+          return;
+        }
+      }
     }
   }
 });
