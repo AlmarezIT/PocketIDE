@@ -18,10 +18,10 @@
 @font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url('./fonts/Inter-SemiBold.ttf') format('truetype')}
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url('./fonts/JetBrainsMono-Regular.ttf') format('truetype')}
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500;font-display:swap;src:url('./fonts/JetBrainsMono-Medium.ttf') format('truetype')}
-:root{--bg:#F8F9FA;--edbg:#FFFFFF;--pn:#F0F1F4;--pn2:#E4E6EC;--ln:#D0D4DD;--ln2:#B8BDC6;--fg:#1A1D23;--dm:#6E7380;--ac:#3A6BFF;--sel:#D6E4FF;--esel:#B8D0FF;--cl:#E8EDF7;--gu:#8A8FA6;--kw:#0044CC;--st:#0A7B1E;--nu:#1A55E8;--co:#8E8E96;--fn:#005A8A;--tg:#0044CC;--pr:#8B0A9E;--danger:#E04040;--ok:#2E8B40;--run:#5B7CE0;--shadow:0 6px 22px rgba(0,0,0,.12);color-scheme:light;
+:root{--bg:#F8F9FA;--edbg:#FFFFFF;--pn:#F0F1F4;--pn2:#E4E6EC;--ln:#D0D4DD;--ln2:#B8BDC6;--fg:#1A1D23;--dm:#6E7380;--ac:#3A6BFF;--sel:#D6E4FF;--sel2:#B8CCFF;--sel3:#9FB3FF;--esel:#B8D0FF;--cl:#E8EDF7;--gu:#8A8FA6;--kw:#0044CC;--st:#0A7B1E;--nu:#1A55E8;--co:#8E8E96;--fn:#005A8A;--tg:#0044CC;--pr:#8B0A9E;--danger:#E04040;--ok:#2E8B40;--run:#5B7CE0;--shadow:0 6px 22px rgba(0,0,0,.12);color-scheme:light;
 --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;--ui:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--sbh:22px;
 --radius-sm:4px;--radius-md:14px;--radius-lg:28px;--touch-target:44px}
-:root[data-theme="dark"]{--bg:#171920;--edbg:#121318;--pn:#20222B;--pn2:#272A34;--ln:#343743;--ln2:#3D4150;--fg:#E4E6EB;--dm:#9DA0A8;--ac:#6C9CFF;--sel:#2C3350;--esel:#2D3A5E;--cl:#1D202B;--gu:#7A7D8A;--kw:#8AB4FF;--st:#7FC960;--nu:#44C8FF;--co:#8B8F9A;--fn:#7CC8FF;--tg:#9BB8FF;--pr:#D08FFF;--danger:#F2C94C;--ok:#7FC960;--run:#6D4CE8;--shadow:0 10px 30px rgba(0,0,0,.6);color-scheme:dark}
+:root[data-theme="dark"]{--bg:#171920;--edbg:#121318;--pn:#20222B;--pn2:#272A34;--ln:#343743;--ln2:#3D4150;--fg:#E4E6EB;--dm:#9DA0A8;--ac:#6C9CFF;--sel:#2C3350;--sel2:#3A4160;--sel3:#484F70;--esel:#2D3A5E;--cl:#1D202B;--gu:#7A7D8A;--kw:#8AB4FF;--st:#7FC960;--nu:#44C8FF;--co:#8B8F9A;--fn:#7CC8FF;--tg:#9BB8FF;--pr:#D08FFF;--danger:#F2C94C;--ok:#7FC960;--run:#6D4CE8;--shadow:0 10px 30px rgba(0,0,0,.6);color-scheme:dark}
 html{height:100%;background:var(--pn);scroll-padding-top:env(safe-area-inset-top,0px)}
 *{scrollbar-width:thin;scrollbar-color:var(--ln2) transparent}
 ::-webkit-scrollbar{width:8px;height:8px}
@@ -178,6 +178,10 @@ body.o .scrim{opacity:1;pointer-events:auto}body.o .dr{transform:none}
 .row{display:flex;align-items:center;gap:7px;padding:0 4px 0 8px;height:34px;cursor:pointer;font-size:13px}
 .row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.on{background:var(--sel)}
+.row.sel{background:var(--sel2)}
+.row.sel:active{background:var(--sel3)}
+.row.sel .act{opacity:1}
+.row.sel .chev,.row.sel .fld,.row.sel i{opacity:1}
 .row .chev{width:14px;flex:none;color:var(--dm);font-size:11px;text-align:center}
 .row .chev::before{content:attr(data-c)}
 .row .sp{width:14px;flex:none}
@@ -987,6 +991,7 @@ input.swrange:disabled{cursor:default}
     <label class="srow"><span>Large text</span><input type="checkbox" id="slt"></label>
     <div class="srow"><span>Key bar</span><button id="kbb" class="sbtn">Customize…</button></div>
     <label class="srow"><span>Open HTML in browser</span><input type="checkbox" id="sob"></label>
+    <label class="srow"><span>Show hidden files</span><input type="checkbox" id="shf"></label>
     <div class="srow"><span>CSS Tools</span><button id="csstb" class="sbtn">Open…</button></div>
   </div>
 </section>

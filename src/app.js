@@ -87,6 +87,11 @@ const npath=(p,n)=>p?p+'/'+n:n;
 const base=p=>p?p.slice(p.lastIndexOf('/')+1):'';
 const dirOf=p=>p&&p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 
+// ---- File explorer multi-select + clipboard (Phase 4) ----
+const selectedPaths=new Set();   // paths currently multi-selected
+let clipboard={paths:[],action:'copy'}; // {paths:[], action:'copy'|'cut'}
+let showHidden=false;            // toggle dotfile visibility
+
 const toast=m=>{const e=$('#to');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},2200)};
 const banner=(msg,label,fn)=>{$('#bt').textContent=msg;$('#bb').textContent=label;$('#bn').hidden=false;bnRun=fn};
 on('#bb','click',()=>{$('#bn').hidden=true;const f=bnRun;bnRun=null;if(f)f()});
@@ -1059,12 +1064,13 @@ function tree(){
   const walk=(parent,depth)=>{
     const kids=kidsOf(parent).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name));
     for(const n of kids){
+      if(!showHidden && n.name.startsWith('.'))continue;
       const r=document.createElement('div');
-      r.className='row'+(n.path===S.active?' on':'');
+      r.className='row'+(n.path===S.active?' on':'')+(selectedPaths.has(n.path)?' sel':'');
       r.dataset.path=n.path;
       r.style.paddingLeft=(8+depth*14)+'px';
       r.setAttribute('role','treeitem');r.setAttribute('aria-level',String(depth+1));
-      r.setAttribute('aria-label',n.name+(n.dir?(n.expanded?', expanded':', collapsed'):''));
+      r.setAttribute('aria-label',n.name+(n.dir?(n.expanded?', expanded':', collapsed'):'')+(selectedPaths.has(n.path)?', selected':''));
       if(n.dir)r.setAttribute('aria-expanded',n.expanded?'true':'false');
       if(n.path===S.active)r.setAttribute('aria-selected','true');
       r.tabIndex=0;
@@ -1073,8 +1079,38 @@ function tree(){
       const act=r.lastChild;
       act.onclick=e=>{e.stopPropagation();nodeSheet(n)};
       const open=()=>{if(n.dir)toggleDir(n.path);else{openF(n.path);drawer(0)}};
-      r.onclick=open;
-      r.onkeydown=e=>{if(e.target!==r)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};
+      r.onclick=e=>{
+        if(e.ctrlKey||e.metaKey){
+          e.preventDefault();
+          if(selectedPaths.has(n.path))selectedPaths.delete(n.path);
+          else selectedPaths.add(n.path);
+          tree();
+          return;
+        }
+        if(e.shiftKey){
+          e.preventDefault();
+          const all=kidsOf('').map(k=>k.path);
+          const cur=all.indexOf(n.path);
+          const actIdx=all.indexOf(S.active||'');
+          const start=Math.min(cur,actIdx),end=Math.max(cur,actIdx);
+          for(let i=start;i<=end;i++)selectedPaths.add(all[i]);
+          tree();
+          return;
+        }
+        selectedPaths.clear();
+        selectedPaths.add(n.path);
+        open();
+      };
+      r.onkeydown=e=>{
+        if(e.target!==r)return;
+        if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}
+        else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+          if(e.key==='ArrowRight'){if(n.dir&&!n.expanded)toggleDir(n.path)}
+          else{if(n.dir&&n.expanded)toggleDir(n.path);else openF(dirOf(n.path))}
+        }else if(e.key==='c'&&(e.ctrlKey||e.metaKey)){e.preventDefault();copySelected()}
+        else if(e.key==='v'&&(e.ctrlKey||e.metaKey)){e.preventDefault();pasteSelected()}
+        else if(e.key==='d'&&(e.ctrlKey||e.metaKey)){e.preventDefault();duplicateSelected()}
+      };
       l.appendChild(r);
       if(n.dir&&n.expanded)walk(n.path,depth+1);
     }
@@ -1324,10 +1360,79 @@ function nodeSheet(n){
     items.push({label:'New file at root',run:()=>newHere('',false)});
     items.push({label:'New folder at root',run:()=>newHere('',true)});
   }
+  items.push({label:'Duplicate',run:()=>duplicateNode(n)});
   items.push({label:'Rename',run:()=>renNode(n)});
   if(n.path!=='')items.push({label:'Move to…',run:()=>moveSheet(n)});
   if(n.path!=='')items.push({label:'Delete',danger:true,run:()=>delSheet(n)});
   sheet(n.name,items);
+}
+
+function copySelected(){
+  if(selectedPaths.size===0){toast('No files selected');return}
+  clipboard={paths:[...selectedPaths],action:'copy'};
+  toast('Copied '+selectedPaths.size+' item'+(selectedPaths.size!==1?'s':''));
+}
+
+function pasteSelected(){
+  if(clipboard.paths.length===0){toast('Clipboard empty');return}
+  if(!S.active||!V.nodes[S.active]||!V.nodes[S.active].dir){toast('Select a destination folder');return}
+  const dest=S.active;
+  (async()=>{
+    for(const p of clipboard.paths){
+      const n=V.nodes[p];
+      if(!n)continue;
+      const newName=base(p);
+      const newPath=npath(dest,newName);
+      try{
+        if(n.dir){
+          await loadKids(dest);
+          await Folder.move({id:n.id,srcParentId:V.nodes[n.parent].id,targetParentId:V.nodes[dest].id});
+          repath(p,newPath);
+          await refresh(dest);
+          if(n.dir)await rebase(newPath);
+        }else{
+          const d=(await Folder.read({id:n.id})).data;
+          const r=await Folder.create({parentId:V.nodes[dest].id,name:newName,dir:false});
+          await Folder.write({id:r.id,data:d});
+          await refresh(dest);
+        }
+      }catch(e){try{await copyNode(n,dest,newName);await refresh(dest)}catch(e2){toast('Paste failed: '+base(p))}}
+    }
+    load();
+    toast('Pasted '+clipboard.paths.length+' item'+(clipboard.paths.length!==1?'s':''));
+  })();
+}
+
+function duplicateSelected(){
+  if(selectedPaths.size===0){toast('No files selected');return}
+  if(selectedPaths.size>1){toast('Duplicate one file at a time');return}
+  const p=[...selectedPaths][0];
+  const n=V.nodes[p];
+  if(!n){toast('File not found');return}
+  const newName='copy of '+base(p);
+  const newPath=npath(dirOf(p),newName);
+  (async()=>{
+    try{
+      if(n.dir){
+        const r=await Folder.create({parentId:V.nodes[n.parent].id,name:newName,dir:true});
+        const dest=npath(n.parent,r.name||newName);
+        await refresh(n.parent);
+        await loadKids(n.path);
+        for(const k of kidsOf(n.path))await copyNode(k,dest,k.name);
+      }else{
+        const d=(await Folder.read({id:n.id})).data;
+        const r=await Folder.create({parentId:V.nodes[n.parent].id,name:newName,dir:false});
+        await Folder.write({id:r.id,data:d});
+      }
+      await refresh(n.parent);
+      load();
+      toast('Duplicated '+newName);
+    }catch(e){toast('Duplicate failed')}
+  })();
+}
+
+function duplicateNode(n){
+  selectedPaths.clear();selectedPaths.add(n.path);duplicateSelected();selectedPaths.clear();
 }
 
 async function newHere(parent,dir){
@@ -2103,6 +2208,7 @@ on('#sw','change',()=>{ED.wrap=$('#sw').checked;applyED()});
 on('#sn','change',()=>{ED.gut=$('#sn').checked;applyED()});
 on('#slt','change',()=>{ED.big=$('#slt').checked;applyED()});
 on('#sob','change',()=>{ED.openInBrowser=$('#sob').checked;saveED();applyED()});
+on('#shf','change',()=>{showHidden=$('#shf').checked;tree()});
 
 // ---- workspace index, quick open, find in files ----
 const TOOL_DIRS=new Set(['.git','node_modules','.gradle','.idea','.venv','venv','__pycache__']);
