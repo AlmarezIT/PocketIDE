@@ -57,19 +57,25 @@ Pocket Code edits real projects but does not bundle compilers or download packag
 |---|---|---|
 | App icon | `docs/screenshots/icon.png` | 512 × 512 |
 | Feature graphic | `docs/screenshots/feature-graphic.png` | 1024 × 500 |
-| Phone screenshot 1 | `docs/screenshots/01-editor-dark.png` | 780 × 1560 |
-| Phone screenshot 2 | `docs/screenshots/02-editor-light.png` | 780 × 1560 |
-| Phone screenshot 3 | `docs/screenshots/03-search-everywhere.png` | 780 × 1560 |
-| Phone screenshot 4 | `docs/screenshots/04-new-project.png` | 780 × 1560 |
-| Phone screenshot 5 | `docs/screenshots/05-find-in-files.png` | 780 × 1560 |
-| Tablet screenshot | `docs/screenshots/06-tablet.png` | 840 × 640 |
+| Phone screenshot 1 | `docs/screenshots/01-editor-dark.png` | 780 × 1688 |
+| Phone screenshot 2 | `docs/screenshots/02-editor-light.png` | 780 × 1688 |
+| Phone screenshot 3 | `docs/screenshots/03-search-everywhere.png` | 780 × 1688 |
+| Phone screenshot 4 | `docs/screenshots/04-new-project.png` | 780 × 1688 |
+| Phone screenshot 5 | `docs/screenshots/05-find-in-files.png` | 780 × 1688 |
+| Phone screenshot 6 | `docs/screenshots/07-output.png` | 780 × 1688 |
+| Phone screenshot 7 | `docs/screenshots/08-problems.png` | 780 × 1688 |
+| Phone screenshot 8 | `docs/screenshots/09-live-preview.png` | 780 × 1688 |
+| Tablet screenshot | `docs/screenshots/06-tablet.png` | 1680 × 1260 |
 
 **Suggested screenshot captions** (Play Console optional captions, max 140 characters each):
-1. Darcula editor with breadcrumbs, tabs and the symbol key bar
+1. Darcula editor with tabs and the symbol key bar
 2. IntelliJ Light theme
 3. Search Everywhere: every action in one place
-4. New project templates for 18 languages
+4. New project templates
 5. Find and replace across the whole project
+6. Run JavaScript output in the console panel
+7. Lint errors and warnings in the Problems panel
+8. Live Preview with console capture
 
 The graphics are also displayed in the project `README.md`.
 
@@ -83,10 +89,10 @@ Suggested answers, based on the app's current behavior:
 - **Data deletion request:** not applicable (no accounts or server-side data).
 - **Ads / analytics SDKs:** none.
 
-Two things to verify before you submit:
+Before you submit, verify:
 
-1. **Fonts:** the WebView loads Inter and JetBrains Mono from `fonts.googleapis.com` (`www/index.html`). That is an outbound request that includes the user's IP address. Either mention it in the privacy policy, or bundle the font files locally in `www/` so the app makes no network requests on its own.
-2. **Internet permission:** declared for the WebView and for HTML/JS previews. Mention in the privacy policy that previews can load remote resources.
+1. **Fonts:** Inter and JetBrains Mono are bundled locally in `www/fonts/` and the UI makes no network requests of its own.
+2. **Internet permission:** declared for the embedded WebView and for HTML/JS previews that can load remote resources. This is documented in `docs/PRIVACY.md`.
 
 ## Privacy policy
 
@@ -96,8 +102,8 @@ Add this URL to the Play Console listing and to the app's in-app "About" / setti
 
 ## Release checklist
 
-- [x] Create a release keystore (`android/app/release-keystore.jks`, gitignored) and configure release signing in `android/app/build.gradle`. CI now builds a signed release **AAB** via `build-apk.yml` — provide `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (and optionally `RELEASE_STORE_FILE_B64`) as GitHub secrets.
+- [ ] Configure release signing (`android/app/release-keystore.jks`, gitignored) in `android/app/build.gradle` and add the keystore secrets to CI. The current workflow builds a debug APK, not a signed release AAB.
 - [x] Bump `targetSdkVersion` (and `compileSdkVersion`) to **35 / Android 15** in `android/variables.gradle`.
 - [x] Publish a privacy policy (`docs/PRIVACY.md`, URL above) and add it to the Play Console listing.
 - [ ] Complete the Data safety form, content rating questionnaire, and app access declaration in Play Console. (Draft answers are in `docs/PRIVACY.md`.)
-- [ ] (Optional) Self-host Inter and JetBrains Mono under `www/fonts/` and remove the Google Fonts `<link>` in `www/index.html` so the app makes no network requests on its own.
+- [x] Bundle Inter and JetBrains Mono under `www/fonts/` and remove the Google Fonts `<link>` from `www/index.html` so the UI makes no network requests of its own.

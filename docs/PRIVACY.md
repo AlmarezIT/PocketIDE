@@ -20,12 +20,11 @@ The only data the app ever touches is the source code and project files **you ch
 
 ## Network access
 
-Pocket Code declares the `INTERNET` permission for two reasons only:
+Pocket Code declares the `INTERNET` permission for one reason only:
 
-1. **HTML/JavaScript preview.** When you preview an HTML page, it may load remote resources (images, scripts, stylesheets) referenced in your code, exactly as a browser would. Those requests are made by the preview WebView, not by the app itself, and we do not see or log them.
-2. **Web fonts (optional).** The app's UI loads the Inter and JetBrains Mono typefaces from `fonts.googleapis.com` when online. If you are offline, system fonts are used instead. This is a standard Google Fonts request that includes your IP address; Google is the controller of that request, not us. You can avoid it entirely by bundling the fonts locally (see the app's release notes).
+- **HTML/JavaScript preview.** When you preview an HTML page, it may load remote resources (images, scripts, stylesheets) referenced in your code, exactly as a browser would. Those requests are made by the preview WebView, not by the app itself, and we do not see or log them.
 
-Apart from the above, Pocket Code itself makes no network requests, sends no telemetry, and contacts no server.
+The app's interface fonts (Inter and JetBrains Mono) are bundled inside the app and loaded locally, so the UI makes no network requests of its own. Apart from previews loading resources referenced in your code, Pocket Code sends no telemetry and contacts no server.
 
 ## Sharing and exporting
 
