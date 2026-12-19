@@ -120,7 +120,12 @@ fun PocketRoot(vm: MainViewModel) {
     PocketTheme(mode = state.settings.theme, largeText = state.settings.largeText) {
         val colors = LocalPocketColors.current
         val imeVisible = WindowInsets.isImeVisible
-        Box(Modifier.fillMaxSize().background(colors.bg)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.bg)
+                .statusBarsPadding(),
+        ) {
             if (state.project == null) {
                 WelcomePane(vm, state)
             } else if (state.isWide) {
@@ -140,7 +145,6 @@ private fun WelcomePane(vm: MainViewModel, state: MainUiState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         PocketBanners(vm, state)
@@ -252,7 +256,7 @@ private fun CompactShell(vm: MainViewModel, state: MainUiState, imeVisible: Bool
 @Composable
 private fun CompactContent(vm: MainViewModel, state: MainUiState, imeVisible: Boolean) {
     val colors = LocalPocketColors.current
-    Column(Modifier.fillMaxSize().background(colors.bg)) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
         PocketHeader(vm, state, isWide = false)
         PocketBanners(vm, state)
         Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -277,7 +281,7 @@ private fun CompactContent(vm: MainViewModel, state: MainUiState, imeVisible: Bo
 private fun WideShell(vm: MainViewModel, state: MainUiState, imeVisible: Boolean) {
     val colors = LocalPocketColors.current
     val bottomInsets = if (imeVisible) Modifier else Modifier.navigationBarsPadding()
-    Column(Modifier.fillMaxSize().background(colors.bg)) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
         PocketHeader(vm, state, isWide = true)
         PocketBanners(vm, state)
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -365,11 +369,11 @@ private fun PanelSheet(vm: MainViewModel, state: MainUiState, panel: Panel) {
                 )
             }
         },
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .imePadding()
                 .navigationBarsPadding()
                 .fillMaxHeight(0.78f),
