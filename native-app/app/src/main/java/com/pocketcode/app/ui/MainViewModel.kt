@@ -42,12 +42,15 @@ import com.pocketcode.app.data.workspace.run.RunEngine
 import com.pocketcode.app.data.workspace.run.RunLine
 import com.pocketcode.app.data.workspace.run.RunSession
 import com.pocketcode.app.editor.Abbreviations
-import com.pocketcode.app.editor.EditorTextOps
+import com.pocketcode.app.editor.TextSearch
 import com.pocketcode.app.editor.InlineSuggestions
+import com.pocketcode.app.editor.InlineSuggestions.Suggestion
 import com.pocketcode.app.editor.Languages
 import com.pocketcode.app.editor.PocketColorScheme
-import com.pocketcode.app.editor.TextSearch
+import com.pocketcode.app.editor.PocketLanguage
+import com.pocketcode.app.data.projects.Templates
 import com.pocketcode.app.ui.editor.EditorController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -83,6 +86,7 @@ class MainViewModel(
     private var completionJob: Job? = null
     private var sessionJob: Job? = null
     private var messageJob: Job? = null
+    private var structureJob: Job? = null
     private var suppressSuggestion = false
     private var loadingEditor = false
 
@@ -191,6 +195,11 @@ class MainViewModel(
     fun dispatchShortcut(keyCode: Int, ctrl: Boolean, shift: Boolean, alt: Boolean): Boolean {
         if (_state.value.overlay != null || _state.value.conflict != null) return false
         return false
+    }
+
+    fun activeTab(): EditorTab? {
+        val ap = _state.value.activePath
+        return _state.value.tabs.firstOrNull { it.path == ap }
     }
 
     // --- Save ---
@@ -320,18 +329,231 @@ class MainViewModel(
         _state.update { it.copy(completionItems = emptyList(), completionPrefix = "", completionLine = -1, completionCol = -1) }
     }
 
-    // --- Navigation ---
+    // --- Project / Folder Picker ---
 
-    fun activeTab(): EditorTab? {
+    fun requestOpenFolderPicker() {
+        folderPickerRequests.tryEmit(Unit)
+    }
+
+    fun openProject(uri: Uri) {
+        viewModelScope.launch {
+            val result = repo.openProject(uri)
+            if (result.isSuccess) {
+                val opened = result.getOrDefault(null)!!
+                _state.update { it.copy(
+                    project = opened,
+                    loadingProject = false,
+                    files = emptyList(),
+                    tabs = emptyList(),
+                    activePath = null,
+                    overlay = null,
+                    conflict = null,
+                )}
+                loadProjectFiles(opened)
+                viewModelScope.launch { settingsRepo.addRecent(opened.uri, opened.name) }
+            } else {
+                _state.update { it.copy(loadingProject = false, message = "Failed to open project: ${result.exceptionOrNull()?.message}") }
+            }
+        }
+    }
+
+    private fun loadProjectFiles(opened: OpenedProject) {
+        viewModelScope.launch {
+            val files = repo.listMirror(opened.projectId)
+            _state.update { it.copy(files = files, loadingProject = false) }
+        }
+    }
+
+    fun openRecent(uri: String) {
+        viewModelScope.launch {
+            val recent = _state.value.settings.recents.firstOrNull { it.uri == uri } ?: return@launch
+            openProject(Uri.parse(recent.uri))
+        }
+    }
+
+    fun removeRecent(uri: String) {
+        viewModelScope.launch { settingsRepo.removeRecent(uri) }
+    }
+
+    fun togglePinnedWelcome(uri: String) {
+        viewModelScope.launch {
+            val item = _state.value.settings.recents.firstOrNull { it.uri == uri }
+                ?.let { PinnedItem(id = it.uri, name = it.name, language = "", time = it.lastOpened, projectUri = it.uri, projectName = it.name, path = "") }
+                ?: return@launch
+            val nowPinned = settingsRepo.togglePinned(item)
+            _state.update { it.copy(
+                settings = it.settings.copy(
+                    pinned = if (nowPinned) it.settings.pinned + item else it.settings.pinned - item
+                )
+            )}
+        }
+    }
+
+    fun removePinned(id: String) {
+        viewModelScope.launch { settingsRepo.removePinned(id) }
+    }
+
+    fun togglePinnedCurrentProject() {
+        val s = _state.value
+        val project = s.project ?: return
+        viewModelScope.launch {
+            val item = PinnedItem(id = project.uri, name = project.name, language = "", time = System.currentTimeMillis(), projectUri = project.uri, projectName = project.name, path = "")
+            val nowPinned = settingsRepo.togglePinned(item)
+            _state.update { it.copy(
+                settings = it.settings.copy(
+                    pinned = if (nowPinned) it.settings.pinned + item else it.settings.pinned - item
+                )
+            )}
+        }
+    }
+
+    // --- New File / Folder / Project ---
+
+    fun openNewFileDialog(parentDir: String) {
+        _state.update { it.copy(overlay = Overlay.Input(action = InputAction.NewFile(parentDir), title = "New file", initial = "", hint = "File name, e.g. index.html")) }
+    }
+
+    fun openNewFolderDialog(parentDir: String) {
+        _state.update { it.copy(overlay = Overlay.Input(action = InputAction.NewFolder(parentDir), title = "New folder", initial = "", hint = "Folder name, e.g. src")) }
+    }
+
+    fun openNewProjectDialog() {
+        _state.update { it.copy(overlay = Overlay.Input(action = InputAction.NewProject, title = "New project from template", initial = "", hint = "Project name, e.g. my-website")) }
+    }
+
+    fun setNewProjectTemplateId(id: String) {
+        _state.update { it.copy(newProjectTemplateId = id) }
+    }
+
+    fun confirmInput(action: InputAction, result: String) {
+        if (result.isBlank()) return
+        when (action) {
+            is InputAction.NewFile -> {
+                val parent = action.parentDir
+                val path = if (parent.isBlank()) result else "$parent/$result"
+                viewModelScope.launch { createFile(path) }
+            }
+            is InputAction.NewFolder -> {
+                val parent = action.parentDir
+                val path = if (parent.isBlank()) result else "$parent/$result"
+                viewModelScope.launch { createFolder(path) }
+            }
+            is InputAction.NewProject -> {
+                folderPickerRequests.tryEmit(Unit)
+                pendingMove = null
+                _state.update { it.copy(message = "Creating project '$result'...") }
+            }
+            is InputAction.Rename -> {
+                viewModelScope.launch { renameFile(action.path, result) }
+            }
+        }
+        closeOverlay()
+    }
+
+    fun closeOverlay() {
+        _state.update { it.copy(overlay = null) }
+    }
+
+    private suspend fun createFile(path: String) {
+        val project = _state.value.project ?: return
+        val parentDir = path.substringBeforeLast('/')
+        if (parentDir.isNotEmpty() && parentDir != path) {
+            repo.createLocalDir(project.projectId, parentDir)
+        }
+        val written = repo.writeLocalText(project.projectId, path, "")
+        if (written) {
+            loadProjectFiles(project)
+            openFile(path)
+        }
+    }
+
+    private suspend fun createFolder(path: String) {
+        val project = _state.value.project ?: return
+        val ok = repo.createLocalDir(project.projectId, path)
+        if (ok) {
+            loadProjectFiles(project)
+        }
+    }
+
+    private suspend fun renameFile(oldPath: String, newName: String) {
+        val project = _state.value.project ?: return
+        val parent = oldPath.substringBeforeLast('/')
+        val newPath = if (parent.isEmpty()) newName else "$parent/$newName"
+        val ok = repo.renameLocal(project.projectId, oldPath, newPath)
+        if (ok) {
+            loadProjectFiles(project)
+            _state.update { st ->
+                st.copy(
+                    tabs = st.tabs.map { t -> if (t.path == oldPath) t.copy(path = newPath) else t },
+                    activePath = if (st.activePath == oldPath) newPath else st.activePath,
+                )
+            }
+        }
+    }
+
+    fun closeProject() {
+        saveAllNow()
+        _state.update { it.copy(
+            project = null,
+            files = emptyList(),
+            tabs = emptyList(),
+            activePath = null,
+            structure = emptyList(),
+            structurePath = null,
+            overlay = null,
+            conflict = null,
+        )}
+    }
+
+    // --- Tabs ---
+
+    fun selectTab(path: String) {
+        _state.update { it.copy(activePath = path) }
+        val tab = _state.value.tabs.firstOrNull { it.path == path } ?: return
+        val project = _state.value.project ?: return
+        viewModelScope.launch {
+            val read = repo.readLocal(project.projectId, path)
+            if (read.exists) {
+                loadingEditor = true
+                controller?.let { c ->
+                    val palette = if (_state.value.settings.theme == com.pocketcode.app.data.settings.ThemeMode.DARCULA) {
+                        PocketColorScheme.Palette.DARK
+                    } else {
+                        PocketColorScheme.Palette.LIGHT
+                    }
+                    c.load(com.pocketcode.app.ui.editor.EditorController.LoadRequest(
+                        path = path,
+                        text = read.text ?: "",
+                        highlightKind = tab.kind,
+                        palette = palette,
+                        settings = _state.value.settings,
+                        cursorLine = tab.cursorLine,
+                        cursorCol = tab.cursorCol,
+                    ))
+                }
+                loadingEditor = false
+            }
+        }
+    }
+
+    fun closeTab(path: String) {
+        _state.update { st ->
+            val tabs = st.tabs.filter { it.path != path }
+            val activePath = if (st.activePath == path) tabs.firstOrNull()?.path else st.activePath
+            st.copy(tabs = tabs, activePath = activePath)
+        }
+    }
+
+    fun closeActiveTab() {
         val ap = _state.value.activePath
-        return _state.value.tabs.firstOrNull { it.path == ap }
+        if (ap != null) closeTab(ap)
     }
 
     fun goToLine(line: Int) {
         val c = controller ?: return
         val tab = activeTab() ?: return
-        val content = c.editor.text
-        val target = line.coerceIn(1, maxOf(content.lineCount, 1)) - 1
+        val content = c.editor.text.toString()
+        val target = line.coerceIn(1, content.lines().size) - 1
         val col = 0
         c.selectRange(target, col, target, col)
     }
@@ -391,8 +613,460 @@ class MainViewModel(
         paletteCommands().firstOrNull { it.id == id }?.run?.invoke()
     }
 
-    // --- Settings ---
+    fun openGoToLine(line: Int = 0) {
+        _state.update { it.copy(overlay = Overlay.GoToLine) }
+        if (line > 0) {
+            goToLine(line)
+        }
+    }
 
+    // --- File Tree ---
+
+    fun openFile(path: String) {
+        val s = _state.value
+        val project = s.project ?: return
+        val existing = s.tabs.firstOrNull { it.path == path }
+        if (existing != null) {
+            selectTab(path)
+            return
+        }
+        viewModelScope.launch {
+            val ext = path.substringAfterLast('.').lowercase()
+            val kind = Languages.byExtension[ext] ?: "txt"
+            val tab = EditorTab(
+                path = path,
+                text = "",
+                savedText = "",
+                languageId = kind,
+                kind = kind,
+            )
+            _state.update { st ->
+                st.copy(
+                    tabs = st.tabs + tab,
+                    activePath = path,
+                )
+            }
+            selectTab(path)
+        }
+    }
+
+    fun toggleDir(path: String) {
+        _state.update { st ->
+            val expanded = st.expandedDirs
+            val next = if (expanded.contains(path)) expanded - path else expanded + path
+            st.copy(expandedDirs = next)
+        }
+    }
+
+    fun revealDirectory(path: String) {
+        _state.update { st ->
+            st.copy(expandedDirs = st.expandedDirs + path)
+        }
+    }
+
+    fun refreshTree() {
+        val project = _state.value.project ?: return
+        loadProjectFiles(project)
+    }
+
+    fun openRenameDialog(path: String) {
+        _state.update { it.copy(overlay = Overlay.Input(action = InputAction.Rename(path), title = "Rename", initial = path.substringAfterLast('/'), hint = "New name")) }
+    }
+
+    fun openDeleteConfirm(path: String) {
+        _state.update { it.copy(overlay = Overlay.ConfirmDelete(path)) }
+    }
+
+    fun confirmDelete(path: String) {
+        val project = _state.value.project ?: return
+        viewModelScope.launch {
+            val ok = repo.deleteLocal(project.projectId, path)
+            if (ok) {
+                _state.update { st ->
+                    st.copy(
+                        tabs = st.tabs.filter { it.path != path },
+                        activePath = if (st.activePath == path) null else st.activePath,
+                        files = st.files.filter { f -> f.path != path && !f.path.startsWith("$path/") },
+                    )
+                }
+            }
+        }
+        closeOverlay()
+    }
+
+    // --- Panels ---
+
+    fun openBottomPanel(panel: Panel) {
+        _state.update { it.copy(activePanel = panel) }
+    }
+
+    fun closeBottomPanel() {
+        _state.update { it.copy(activePanel = null) }
+    }
+
+    fun attachEditor(controller: EditorController) {
+        this.controller = controller
+        controller.listener = editorListener
+    }
+
+    fun detachEditor(controller: EditorController) {
+        controller.listener = null
+        if (this.controller === controller) {
+            this.controller = null
+        }
+    }
+
+    fun openProjectPanel() {
+        openBottomPanel(Panel.FILES)
+    }
+
+    // --- Shell ---
+
+    fun setWideLayout(wide: Boolean) {
+        _state.update { it.copy(isWide = wide) }
+    }
+
+    fun setDrawerOpen(open: Boolean) {
+        _state.update { it.copy(drawerOpen = open) }
+    }
+
+    fun setSidebarTool(tool: WideTool?) {
+        _state.update { it.copy(sidebarTool = tool) }
+    }
+
+    // --- Find / Replace in File ---
+
+    fun openFindInFile(replace: Boolean) {
+        val tab = activeTab() ?: return
+        val text = controller?.editor?.text?.toString() ?: ""
+        _state.update { it.copy(
+            find = it.find.copy(
+                visible = true,
+                showReplace = replace,
+                query = "",
+                replacement = "",
+                matches = emptyList(),
+                currentIndex = -1,
+            )
+        )}
+    }
+
+    fun onFindQueryChanged(query: String) {
+        val s = _state.value
+        val text = controller?.editor?.text?.toString() ?: ""
+        val matches = TextSearch.findAll(text, query, caseSensitive = s.find.caseSensitive, regex = s.find.regex)
+        _state.update { it.copy(
+            find = s.find.copy(query = query, matches = matches, currentIndex = if (matches.isNotEmpty()) 0 else -1)
+        )}
+        if (matches.isNotEmpty()) findNext()
+    }
+
+    fun findNext() {
+        val s = _state.value
+        val matches = s.find.matches
+        if (matches.isEmpty()) return
+        val next = (s.find.currentIndex + 1) % matches.size
+        val match = matches[next]
+        _state.update { it.copy(find = s.find.copy(currentIndex = next)) }
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text.toString()
+        val (line, col) = lineColFor(text, match.start)
+        c.selectRange(line, col, line, col + (match.end - match.start))
+    }
+
+    fun findPrevious() {
+        val s = _state.value
+        val matches = s.find.matches
+        if (matches.isEmpty()) return
+        val prev = (s.find.currentIndex - 1 + matches.size) % matches.size
+        val match = matches[prev]
+        _state.update { it.copy(find = s.find.copy(currentIndex = prev)) }
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text.toString()
+        val (line, col) = lineColFor(text, match.start)
+        c.selectRange(line, col, line, col + (match.end - match.start))
+    }
+
+    private fun lineColFor(text: String, pos: Int): Pair<Int, Int> {
+        var line = 0
+        var lineStart = 0
+        for (i in text.indices) {
+            if (text[i] == '\n') {
+                if (i >= pos) break
+                line++
+                lineStart = i + 1
+            }
+        }
+        return Pair(line, pos - lineStart)
+    }
+
+    fun closeFindInFile() {
+        _state.update { it.copy(find = it.find.copy(visible = false)) }
+    }
+
+    fun onReplaceQueryChanged(query: String) {
+        _state.update { it.copy(find = it.find.copy(replacement = query)) }
+    }
+
+    fun replaceCurrentMatch() {
+        val s = _state.value
+        val idx = s.find.currentIndex
+        if (idx < 0 || idx >= s.find.matches.size) return
+        val match = s.find.matches[idx]
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text.toString()
+        val newText = text.take(match.start) + s.find.replacement + text.substring(match.end)
+        c.editor.setText(newText)
+        onFindQueryChanged(s.find.query)
+    }
+
+    fun replaceAllMatches() {
+        val s = _state.value
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text.toString()
+        var newText = text
+        var offset = 0
+        for (match in s.find.matches.reversed()) {
+            newText = newText.take(match.start + offset) + s.find.replacement + newText.substring(match.end + offset)
+            offset += s.find.replacement.length - (match.end - match.start)
+        }
+        c.editor.setText(newText)
+        onFindQueryChanged(s.find.query)
+    }
+
+    fun toggleFindCase() {
+        val s = _state.value
+        _state.update { it.copy(find = s.find.copy(caseSensitive = !s.find.caseSensitive)) }
+        onFindQueryChanged(s.find.query)
+    }
+
+    fun toggleFindRegex() {
+        val s = _state.value
+        _state.update { it.copy(find = s.find.copy(regex = !s.find.regex)) }
+        onFindQueryChanged(s.find.query)
+    }
+
+    fun toggleFindReplace() {
+        val s = _state.value
+        _state.update { it.copy(find = s.find.copy(showReplace = !s.find.showReplace)) }
+    }
+
+    // --- Toggle Comment ---
+
+    fun toggleComment() {
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text
+        val lines = text.lines()
+        val lineIdx = tab.cursorLine.coerceIn(0, lines.size - 1)
+        val line = lines[lineIdx]
+        val trimmed = line.trimStart()
+        val indent = line.take(line.length - trimmed.length)
+        val commented = if (trimmed.startsWith("//")) trimmed.substring(2) else "// $trimmed"
+        val newLine = indent + commented
+        val newLines = lines.mapIndexed { i, l -> if (i == lineIdx) newLine else l }.joinToString("\n")
+        c.editor.setText(newLines)
+        c.selectRange(lineIdx, newLine.length, lineIdx, newLine.length)
+    }
+
+    // --- Find in Files ---
+
+    fun openFindInFiles(replace: Boolean) {
+        _state.update { it.copy(
+            findInFiles = it.findInFiles.copy(replaceMode = replace, results = emptyList(), searching = false)
+        )}
+    }
+
+    fun onFindInFilesQueryChanged(query: String) {
+        // Debounced search - implemented in SearchOverlays via the VM state
+    }
+
+    fun openFindInFilesMatch(match: FileMatch) {
+        openFile(match.path)
+    }
+
+    fun onFindInFilesReplaceChanged(query: String) {
+        _state.update { it.copy(findInFiles = it.findInFiles.copy(replacement = query)) }
+    }
+
+    fun toggleFindInFilesCase() {
+        val s = _state.value
+        _state.update { it.copy(findInFiles = s.findInFiles.copy(caseSensitive = !s.findInFiles.caseSensitive)) }
+    }
+
+    fun toggleFindInFilesRegex() {
+        val s = _state.value
+        _state.update { it.copy(findInFiles = s.findInFiles.copy(regex = !s.findInFiles.regex)) }
+    }
+
+    fun replaceAllInProject() {
+        // TODO: replace all matches in project
+    }
+
+    // --- Problems / Structure ---
+
+    fun openProblem(diagnostic: LintDiagnostic) {
+        val p = _state.value.lintPath ?: return
+        openFile(p)
+    }
+
+    fun openSymbol(symbol: CodeSymbol) {
+        val p = _state.value.structurePath ?: return
+        openFile(p)
+    }
+
+    // --- Settings / Overlays ---
+
+    fun openSettings() {
+        _state.update { it.copy(overlay = Overlay.Settings) }
+    }
+
+    fun openShortcuts() {
+        _state.update { it.copy(overlay = Overlay.Shortcuts) }
+    }
+
+    fun openKeyBarSettings() {
+        _state.update { it.copy(overlay = Overlay.KeyBarSettings) }
+    }
+
+    fun openQuickOpen() {
+        _state.update { it.copy(overlay = Overlay.QuickOpen) }
+    }
+
+    // --- Snippets ---
+
+    fun snippetsForActiveKind(): List<Pair<String, String>> {
+        val kind = activeTab()?.kind ?: return emptyList()
+        return Abbreviations.templatesByKind[kind].orEmpty().entries.map { it.key to it.value }
+    }
+
+    fun insertSnippet(snippet: String) {
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text
+        val lines = text.lines()
+        val lineIdx = tab.cursorLine.coerceIn(0, lines.size - 1)
+        val line = lines[lineIdx]
+        val col = tab.cursorCol.coerceIn(0, line.length)
+        val newLine = line.take(col) + snippet + line.substring(col)
+        val newLines = lines.mapIndexed { i, l -> if (i == lineIdx) newLine else l }.joinToString("\n")
+        c.editor.setText(newLines)
+        c.selectRange(lineIdx, col + snippet.length, lineIdx, col + snippet.length)
+    }
+
+    // --- Key Bar ---
+
+    fun onKeyBarClick(key: KeyDef) {
+        val kind = activeTab()?.kind ?: return
+        toggleKeyBarKey(kind, key.label)
+        insertKeyBarKey(key.label)
+    }
+
+    private fun insertKeyBarKey(label: String) {
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text
+        val lines = text.lines()
+        val lineIdx = tab.cursorLine.coerceIn(0, lines.size - 1)
+        val line = lines[lineIdx]
+        val col = tab.cursorCol.coerceIn(0, line.length)
+        val newLine = line.take(col) + label + line.substring(col)
+        val newLines = lines.mapIndexed { i, l -> if (i == lineIdx) newLine else l }.joinToString("\n")
+        c.editor.setText(newLines)
+        c.selectRange(lineIdx, col + label.length, lineIdx, col + label.length)
+    }
+
+    fun keyBarCustomizationKind(): String {
+        return activeTab()?.kind ?: ""
+    }
+
+    // --- CSS Tools ---
+
+    fun insertCssAtCursor(css: String) {
+        val tab = activeTab() ?: return
+        val c = controller ?: return
+        val text = c.editor.text
+        val lines = text.lines()
+        val lineIdx = tab.cursorLine.coerceIn(0, lines.size - 1)
+        val line = lines[lineIdx]
+        val col = tab.cursorCol.coerceIn(0, line.length)
+        val newLine = line.take(col) + css + line.substring(col)
+        val newLines = lines.mapIndexed { i, l -> if (i == lineIdx) newLine else l }.joinToString("\n")
+        c.editor.setText(newLines)
+        c.selectRange(lineIdx, col + css.length, lineIdx, col + css.length)
+    }
+
+    // --- Run / Terminal ---
+
+    val availableEngines: List<RunEngine>
+        get() = runCoordinator.availableEngines
+
+    fun setActiveTerminal(id: String) {
+        _state.update { it.copy(activeTerminalId = id) }
+    }
+
+    fun sendTerminalInput(id: String, text: String) {
+        viewModelScope.launch { terminalEngine.stdin(text) }
+    }
+
+    fun removeTerminalSession(id: String) {
+        _state.update { it.copy(terminalSessions = it.terminalSessions.filter { it.id != id }) }
+        terminalEngine.removeSession(id)
+    }
+
+    fun runRequested() {
+        val tab = activeTab() ?: return
+        val code = controller?.editor?.text?.toString() ?: ""
+        viewModelScope.launch {
+            runCoordinator.run(tab.path, code)
+        }
+    }
+
+    fun stopRun() {
+        viewModelScope.launch { runCoordinator.stop() }
+    }
+
+    fun clearRun() {
+        _state.update { it.copy(runOutput = emptyList()) }
+    }
+
+    fun stdinRun(text: String) {
+        viewModelScope.launch { runCoordinator.stdin(text) }
+    }
+
+    fun createTerminalSession(name: String, dir: String) {
+        val session = terminalEngine.createSession(viewModelScope, name, dir)
+        _state.update { it.copy(
+            terminalSessions = it.terminalSessions + TerminalSession(id = session.id, name = session.name, workingDir = session.workingDir),
+            activeTerminalId = session.id,
+        )}
+    }
+
+    // --- Sync / Provider ---
+
+    fun resolveConflict(resolution: ConflictResolution) {
+        _state.update { it.copy(conflict = null) }
+    }
+
+    fun retryFailedPushes() {
+        viewModelScope.launch { syncer.retryFailed(viewModelScope) }
+    }
+
+    fun retryProvider() {
+        // No-op: provider retry not yet implemented
+    }
+
+    fun reopenFolderPicker() {
+        folderPickerRequests.tryEmit(Unit)
+    }
+
+    val folderPickerRequests = MutableSharedFlow<Unit>()
+
+    // --- Internal ---
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { settingsRepo.setTheme(mode) }
     }
@@ -450,342 +1124,6 @@ class MainViewModel(
         return Abbreviations.templatesByKind[kind].orEmpty().entries.take(12).map { it.key to it.value }
     }
 
-    // --- UI action stubs (wired to PocketRoot/MainActivity in later phases) ---
-
-    fun requestOpenFolderPicker() {
-        // TODO: wire to SAF folder picker launcher in PocketRoot
-    }
-
-    fun openNewFileDialog(parentDir: String) {
-        // TODO: wire to InputOverlay with InputAction.NewFile
-    }
-
-    fun openNewFolderDialog(parentDir: String) {
-        // TODO: wire to InputOverlay with InputAction.NewFolder
-    }
-
-    fun openNewProjectDialog() {
-        // TODO: wire to new project template dialog
-    }
-
-    fun openQuickOpen() {
-        // TODO: wire to quick open overlay
-    }
-
-    fun closeProject() {
-        // TODO: wire to close project / return to welcome
-    }
-
-    fun openFindInFile(replace: Boolean) {
-        // TODO: wire to find-in-file overlay
-    }
-
-    fun openGoToLine() {
-        // TODO: wire to go-to-line overlay
-    }
-
-    fun closeActiveTab() {
-        // TODO: wire to close active tab
-    }
-
-    fun toggleComment() {
-        // TODO: wire to toggle comment
-    }
-
-    fun openKeyBarSettings() {
-        // TODO: wire to key bar settings overlay
-    }
-
-    fun openShortcuts() {
-        // TODO: wire to shortcuts overlay
-    }
-
-    fun openSettings() {
-        // TODO: wire to settings overlay
-    }
-
-    // --- Dialogs/stub methods called from UI layers ---
-
-    fun confirmInput(action: InputAction, result: String) {
-        // TODO: handle input dialog result
-    }
-
-    fun closeOverlay() {
-        _state.update { it.copy(overlay = null) }
-    }
-
-    fun setNewProjectTemplateId(id: String) {
-        _state.update { it.copy(newProjectTemplateId = id) }
-    }
-
-    fun confirmDelete(path: String) {
-        // TODO: handle delete confirmation for path
-    }
-
-    fun resolveConflict(resolution: ConflictResolution) {
-        _state.update { it.copy(conflict = null) }
-    }
-
-    fun retryFailedPushes() {
-        // TODO: retry failed pushes
-    }
-
-    fun retryProvider() {
-        // TODO: retry provider
-    }
-
-    fun reopenFolderPicker() {
-        // TODO: reopen folder picker
-    }
-
-    // --- EditorController lifecycle ---
-
-    fun attachEditor(controller: EditorController) {
-        this.controller = controller
-        controller.listener = editorListener
-    }
-
-    fun detachEditor(controller: EditorController) {
-        controller.listener = null
-        if (this.controller === controller) {
-            this.controller = null
-        }
-    }
-
-    fun openProjectPanel() {
-        // TODO: open project panel
-    }
-
-    // --- Find/Replace ---
-
-    fun onFindQueryChanged(query: String) {
-        // TODO: find in file
-    }
-
-    fun findNext() {
-        // TODO: find next
-    }
-
-    fun closeFindInFile() {
-        _state.update { it.copy(find = it.find.copy(visible = false)) }
-    }
-
-    fun onReplaceQueryChanged(query: String) {
-        // TODO: replace query changed
-    }
-
-    fun replaceCurrentMatch() {
-        // TODO: replace current match
-    }
-
-    fun replaceAllMatches() {
-        // TODO: replace all matches
-    }
-
-    fun toggleFindCase() {
-        // TODO: toggle find case sensitive
-    }
-
-    fun toggleFindRegex() {
-        // TODO: toggle find regex
-    }
-
-    fun findPrevious() {
-        // TODO: find previous
-    }
-
-    fun toggleFindReplace() {
-        // TODO: toggle replace mode
-    }
-
-    // --- File tree ---
-
-    fun refreshTree() {
-        // TODO: refresh file tree
-    }
-
-    // --- Recent / pinned (called from Welcome / Panels) ---
-
-    fun openRecent(uri: String) {
-        // TODO: open recent project
-    }
-
-    fun removePinned(id: String) {
-        // TODO: remove pinned item
-    }
-
-    fun removeRecent(uri: String) {
-        // TODO: remove recent item
-    }
-
-    fun togglePinnedWelcome(uri: String) {
-        // TODO: toggle pinned welcome item
-    }
-
-    // --- Find in files ---
-
-    fun openFindInFiles(replace: Boolean) {
-        // TODO: wire to find-in-files overlay
-    }
-
-    fun onFindInFilesQueryChanged(query: String) {
-        // TODO: find in files query changed
-    }
-
-    fun openFindInFilesMatch(match: FileMatch) {
-        // TODO: open file at line from find results
-    }
-
-    fun onFindInFilesReplaceChanged(query: String) {
-        // TODO: find in files replace query changed
-    }
-
-    fun toggleFindInFilesCase() {
-        // TODO: toggle find in files case sensitive
-    }
-
-    fun toggleFindInFilesRegex() {
-        // TODO: toggle find in files regex
-    }
-
-    fun replaceAllInProject() {
-        // TODO: replace all in project
-    }
-
-    // --- Problems / Structure ---
-
-    fun openProblem(diagnostic: LintDiagnostic) {
-        // TODO: open file at problem location
-    }
-
-    fun openSymbol(symbol: CodeSymbol) {
-        // TODO: open file at symbol location
-    }
-
-    // --- Run / Terminal ---
-
-    val availableEngines: List<RunEngine>
-        get() = emptyList()
-
-    fun setActiveTerminal(id: String) {
-        // TODO: set active terminal
-    }
-
-    fun sendTerminalInput(id: String, text: String) {
-        // TODO: send input to terminal
-    }
-
-    fun removeTerminalSession(id: String) {
-        // TODO: remove terminal session
-    }
-
-    fun runRequested() {
-        // TODO: request run
-    }
-
-    fun stopRun() {
-        // TODO: stop run
-    }
-
-    fun clearRun() {
-        // TODO: clear run output
-    }
-
-    fun stdinRun(text: String) {
-        // TODO: send stdin to run
-    }
-
-    fun createTerminalSession(name: String, dir: String) {
-        // TODO: create terminal session
-    }
-
-    // --- File tree ---
-
-    fun toggleDir(path: String) {
-        // TODO: toggle directory expansion
-    }
-
-    fun openFile(path: String) {
-        // TODO: open file in editor
-    }
-
-    fun openRenameDialog(path: String) {
-        // TODO: open rename dialog
-    }
-
-    fun openDeleteConfirm(path: String) {
-        // TODO: open delete confirmation
-    }
-
-    // --- Shell / tab / keybar (called from PocketRoot, Bars, Header, KeyBar) ---
-
-    fun selectTab(path: String) {
-        // TODO: select tab
-    }
-
-    fun closeTab(path: String) {
-        // TODO: close tab
-    }
-
-    fun revealDirectory(path: String) {
-        // TODO: reveal directory in tree
-    }
-
-    fun openBottomPanel(panel: Panel) {
-        // TODO: open bottom panel
-    }
-
-    fun togglePinnedCurrentProject() {
-        // TODO: toggle pinned current project
-    }
-
-    fun onKeyBarClick(key: KeyDef) {
-        // TODO: handle key bar click
-    }
-
-    fun setWideLayout(wide: Boolean) {
-        _state.update { it.copy(isWide = wide) }
-    }
-
-    fun setDrawerOpen(open: Boolean) {
-        _state.update { it.copy(drawerOpen = open) }
-    }
-
-    fun closeBottomPanel() {
-        _state.update { it.copy(activePanel = null) }
-    }
-
-    fun setSidebarTool(tool: WideTool?) {
-        _state.update { it.copy(sidebarTool = tool) }
-    }
-
-    fun openProject(uri: android.net.Uri) {
-        // TODO: open project from URI
-    }
-
-    val folderPickerRequests = MutableSharedFlow<Unit>()
-
-    // --- Editor snippets / keybar customization ---
-
-    fun snippetsForActiveKind(): List<Pair<String, String>> {
-        val kind = activeTab()?.kind ?: return emptyList()
-        return Abbreviations.templatesByKind[kind].orEmpty().entries.map { it.key to it.value }
-    }
-
-    fun insertSnippet(snippet: String) {
-        // TODO: insert snippet at cursor
-    }
-
-    fun keyBarCustomizationKind(): String {
-        return ""
-    }
-
-    fun insertCssAtCursor(css: String) {
-        // TODO: insert CSS at cursor
-    }
-
-    // --- Internal ---
-
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
@@ -796,21 +1134,59 @@ class MainViewModel(
     }
 
     private fun scheduleLint(path: String, kind: String, text: String) {
-        // TODO: debounced lint
+        lintJob?.cancel()
+        lintJob = viewModelScope.launch {
+            delay(500)
+            val diagnostics = Lint.lint(kind, text)
+            _state.update { it.copy(problems = diagnostics, lintPath = path) }
+        }
     }
 
     private fun refreshStructure(path: String) {
-        // TODO: structure extraction
+        structureJob?.cancel()
+        structureJob = viewModelScope.launch {
+            delay(300)
+            val text = _state.value.tabs.firstOrNull { it.path == path }?.text ?: ""
+            val symbols = StructureExtractor.extract(path, text)
+            _state.update { it.copy(structure = symbols, structurePath = path) }
+        }
     }
 
     private fun scheduleSuggestion() {
-        // TODO: inline suggestion scheduling
+        suggestionJob?.cancel()
+        suggestionJob = viewModelScope.launch {
+            delay(800)
+            val tab = activeTab() ?: return@launch
+            val c = controller ?: return@launch
+            val text = c.editor.text
+            val lines = text.lines()
+            val lineIdx = tab.cursorLine.coerceIn(0, lines.size - 1)
+            val lineText = lines[lineIdx]
+            val nextLine = lines.elementAtOrElse(lineIdx + 1) { null }
+            val sug = InlineSuggestions.suggest(lineText, tab.cursorCol, tab.kind, nextLine)
+            if (sug != null) {
+                _state.update { it.copy(suggestion = SuggestionUi(
+                    path = tab.path,
+                    line = lineIdx,
+                    from = sug.from,
+                    to = sug.to,
+                    text = sug.text,
+                    cursorOffset = sug.cursorOffset,
+                    preview = sug.text.take(30),
+                ))}
+            } else {
+                _state.update { it.copy(suggestion = null) }
+            }
+        }
     }
 
     override fun onCleared() {
         pollJob?.cancel()
         saveCoordinator.cancelAll()
+        lintJob?.cancel()
         completionJob?.cancel()
+        structureJob?.cancel()
+        suggestionJob?.cancel()
         controller = null
         super.onCleared()
     }
