@@ -30,6 +30,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -763,15 +766,19 @@ fun RunPanel(vm: MainViewModel, state: MainUiState) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                var stdinText by remember { mutableStateOf("") }
                 PocketTextField(
-                    value = "",
-                    onValueChange = { vm.stdinRun(it) },
+                    value = stdinText,
+                    onValueChange = { stdinText = it },
                     modifier = Modifier.weight(1f),
                     placeholder = "stdin…",
                 )
                 PocketButton(
                     text = "Send",
-                    onClick = { },
+                    onClick = {
+                        vm.stdinRun(stdinText + "\n")
+                        stdinText = ""
+                    },
                     height = 40.dp,
                 )
             }
