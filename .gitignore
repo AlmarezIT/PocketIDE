@@ -3,13 +3,12 @@ android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
-native-app/.gradle/
-native-app/build/
-native-app/app/build/
-native-app/local.properties
-native-app/.kotlin/
-.idea/
+.gradle/
+build/
+app/build/
+local.properties
 .kotlin/
+.idea/
 *.iml
 .DS_Store
 
@@ -17,4 +16,4 @@ native-app/.kotlin/
 *.jks
 *.keystore
 android/key.properties
-native-app/keystore.properties
+keystore.properties

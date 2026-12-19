@@ -1,0 +1,433 @@
+package com.pocketcode.app.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketcode.app.ui.MainUiState
+import com.pocketcode.app.ui.MainViewModel
+import com.pocketcode.app.ui.Overlay
+import com.pocketcode.app.ui.Panel
+import com.pocketcode.app.ui.dialogs.ConfirmDeleteOverlay
+import com.pocketcode.app.ui.dialogs.ConflictDialog
+import com.pocketcode.app.ui.dialogs.InputOverlay
+import com.pocketcode.app.ui.dialogs.PocketBanners
+import com.pocketcode.app.ui.editor.EditorPane
+import com.pocketcode.app.ui.files.FileTreePanel
+import com.pocketcode.app.ui.panels.CompletionOverlay
+import com.pocketcode.app.ui.panels.PanelBody
+import com.pocketcode.app.ui.search.GoToLineOverlay
+import com.pocketcode.app.ui.search.QuickOpenOverlay
+import com.pocketcode.app.ui.search.SearchEverywhereOverlay
+import com.pocketcode.app.ui.settings.KeyBarSettingsOverlay
+import com.pocketcode.app.ui.settings.SettingsOverlay
+import com.pocketcode.app.ui.settings.ShortcutsOverlay
+import com.pocketcode.app.ui.tools.CssToolsOverlay
+import com.pocketcode.app.ui.theme.HorizontalDividerLine
+import com.pocketcode.app.ui.theme.LocalPocketColors
+import com.pocketcode.app.ui.theme.PocketDimens
+import com.pocketcode.app.ui.theme.PocketIconButton
+import com.pocketcode.app.ui.theme.PocketIcons
+import com.pocketcode.app.ui.theme.PocketTheme
+import com.pocketcode.app.ui.welcome.WelcomeScreen
+
+/**
+ * App root: theme, SAF folder picker launcher, adaptive shell and overlays.
+ *
+ * Shell rules (docs/NATIVE_MIGRATION.md §3.4):
+ * - Compact (< 600 dp): drawer for project files, bottom bar for the six
+ *   panels (bottom sheets), floating Run for HTML files.
+ * - Wide (>= 600 dp, includes landscape phones): persistent tool rail with a
+ *   docked sidebar.
+ * - IME visible: bottom bar and FAB animate out; the key bar sits above the
+ *   keyboard via `imePadding()`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PocketRoot(vm: MainViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val configuration = LocalConfiguration.current
+    val wide = configuration.screenWidthDp >= 600
+    LaunchedEffect(wide) { vm.setWideLayout(wide) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) vm.openProject(uri)
+    }
+    LaunchedEffect(Unit) {
+        vm.folderPickerRequests.collect {
+            runCatching { folderPicker.launch(null) }
+        }
+    }
+
+    val consumesBack = state.overlay != null ||
+        state.conflict != null ||
+        state.find.visible ||
+        state.drawerOpen ||
+        state.activePanel != null
+    BackHandler(enabled = consumesBack) { vm.handleEscape() }
+
+    PocketTheme(mode = state.settings.theme, largeText = state.settings.largeText) {
+        val colors = LocalPocketColors.current
+        val imeVisible = WindowInsets.isImeVisible
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.bg)
+                .statusBarsPadding(),
+        ) {
+            if (state.project == null) {
+                WelcomePane(vm, state)
+            } else if (state.isWide) {
+                WideShell(vm, state, imeVisible)
+            } else {
+                CompactShell(vm, state, imeVisible)
+            }
+            OverlayHost(vm, state)
+            ConflictDialog(vm, state)
+            CompletionOverlay(vm, state)
+        }
+    }
+}
+
+@Composable
+private fun WelcomePane(vm: MainViewModel, state: MainUiState) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+    ) {
+        PocketBanners(vm, state)
+        WelcomeScreen(
+            state = state,
+            onOpenFolder = { vm.requestOpenFolderPicker() },
+            onOpenRecent = { uri -> vm.openRecent(uri) },
+            onRemoveRecent = { uri -> vm.removeRecent(uri) },
+            onTogglePinned = { uri, _, _ -> vm.togglePinnedWelcome(uri) },
+            onRemovePinned = { id -> vm.removePinned(id) },
+            onOpenSettings = { vm.openSettings() },
+            onOpenShortcuts = { vm.openShortcuts() },
+            onToggleTheme = { vm.toggleTheme() },
+            onNewProject = { vm.openNewProjectDialog() },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CompactShell(vm: MainViewModel, state: MainUiState, imeVisible: Boolean) {
+    val colors = LocalPocketColors.current
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    LaunchedEffect(state.drawerOpen) {
+        if (state.drawerOpen) {
+            if (drawerState.isClosed) drawerState.open()
+        } else if (drawerState.isOpen) {
+            drawerState.close()
+        }
+    }
+    LaunchedEffect(drawerState.currentValue) {
+        if (drawerState.currentValue == DrawerValue.Closed && state.drawerOpen) {
+            vm.setDrawerOpen(false)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = !imeVisible && state.activePanel == null && state.overlay == null && state.conflict == null,
+            scrimColor = Color.Black.copy(alpha = 0.42f),
+            drawerContent = {
+                ModalDrawerSheet(
+                    modifier = Modifier.width(PocketDimens.DrawerWidth).fillMaxHeight(),
+                    drawerShape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
+                    drawerContainerColor = colors.pn,
+                    drawerContentColor = colors.fg,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(top = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .padding(start = 14.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Project files",
+                                color = colors.fg,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PocketIconButton(
+                                icon = PocketIcons.Close,
+                                contentDescription = "Close project files",
+                                onClick = { vm.setDrawerOpen(false) },
+                                size = 40.dp,
+                                iconSize = 16.dp,
+                            )
+                        }
+                        HorizontalDividerLine()
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            FileTreePanel(vm, state)
+                        }
+                    }
+                }
+            },
+        ) {
+            CompactContent(vm, state, imeVisible)
+        }
+
+        val isHtml = state.tabs.isNotEmpty() &&
+            state.activePath?.let { isHtmlPath(it) } == true
+        AnimatedVisibility(
+            visible = !imeVisible && isHtml,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = PocketDimens.BottomBarHeight + 16.dp),
+        ) {
+            CompactRunFab(onClick = { vm.runRequested() })
+        }
+
+        val activePanel = state.activePanel
+        if (activePanel != null && state.activePanel != Panel.FILES) {
+            PanelSheet(vm, state, activePanel)
+        }
+    }
+}
+
+@Composable
+private fun CompactContent(vm: MainViewModel, state: MainUiState, imeVisible: Boolean) {
+    val colors = LocalPocketColors.current
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+        PocketHeader(vm, state, isWide = false)
+        PocketBanners(vm, state)
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            if (state.activeTab != null) {
+                PocketTabs(vm, state)
+                PocketBreadcrumbs(vm, state)
+            }
+            EditorPane(vm, state, Modifier.weight(1f).fillMaxWidth())
+        }
+        PocketKeyBarColumn(vm, state, imeVisible)
+        AnimatedVisibility(
+            visible = !imeVisible,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+        ) {
+            PocketBottomBar(vm, state)
+        }
+    }
+}
+
+@Composable
+private fun WideShell(vm: MainViewModel, state: MainUiState, imeVisible: Boolean) {
+    val colors = LocalPocketColors.current
+    val bottomInsets = if (imeVisible) Modifier else Modifier.navigationBarsPadding()
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+        PocketHeader(vm, state, isWide = true)
+        PocketBanners(vm, state)
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.fillMaxHeight().then(bottomInsets)) {
+                PocketWideRail(vm, state)
+            }
+            if (state.sidebarTool != null) {
+                Box(Modifier.fillMaxHeight().then(bottomInsets)) {
+                    PocketSidebar(vm, state, PocketDimens.SidebarWidth)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(bottomInsets),
+            ) {
+                if (state.activeTab != null) {
+                    PocketTabs(vm, state)
+                    PocketBreadcrumbs(vm, state)
+                }
+                EditorPane(vm, state, Modifier.weight(1f).fillMaxWidth())
+                PocketKeyBarColumn(vm, state, imeVisible)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactRunFab(onClick: () -> Unit) {
+    val colors = LocalPocketColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(colors.run, colors.runEnd)))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Run" }
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = PocketIcons.Play,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
+        )
+        Text(
+            text = "Run",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+private fun isHtmlPath(path: String): Boolean {
+    val lower = path.lowercase()
+    return lower.endsWith(".html") || lower.endsWith(".htm")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanelSheet(vm: MainViewModel, state: MainUiState, panel: Panel) {
+    val colors = LocalPocketColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = { vm.closeBottomPanel() },
+        sheetState = sheetState,
+        containerColor = colors.pn,
+        contentColor = colors.fg,
+        scrimColor = Color.Black.copy(alpha = 0.42f),
+        dragHandle = {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.ln2),
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .imePadding()
+                .navigationBarsPadding()
+                .fillMaxHeight(0.78f),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = sheetTitle(panel),
+                    color = colors.fg,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                PocketIconButton(
+                    icon = PocketIcons.Close,
+                    contentDescription = "Close ${panel.label}",
+                    onClick = { vm.closeBottomPanel() },
+                    size = 40.dp,
+                    iconSize = 16.dp,
+                )
+            }
+            HorizontalDividerLine()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                PanelBody(panel, vm, state)
+            }
+        }
+    }
+}
+
+private fun sheetTitle(panel: Panel): String = when (panel) {
+    Panel.FILES -> "Project files"
+    Panel.RECENT -> "Recent projects"
+    Panel.SEARCH -> "Find in Files"
+    Panel.STRUCTURE -> "Structure"
+    Panel.OUTPUT -> "Output"
+    Panel.PROBLEMS -> "Problems"
+}
+
+@Composable
+private fun OverlayHost(vm: MainViewModel, state: MainUiState) {
+    when (val overlay = state.overlay) {
+        Overlay.QuickOpen -> QuickOpenOverlay(vm)
+        Overlay.SearchEverywhere -> SearchEverywhereOverlay(vm, state)
+        Overlay.GoToLine -> GoToLineOverlay(vm, state)
+        Overlay.Shortcuts -> ShortcutsOverlay(vm, state)
+        Overlay.KeyBarSettings -> KeyBarSettingsOverlay(vm, state)
+        Overlay.Settings -> SettingsOverlay(vm, state)
+        Overlay.CssTools -> CssToolsOverlay(vm, state)
+        is Overlay.Input -> InputOverlay(vm, overlay)
+        is Overlay.ConfirmDelete -> ConfirmDeleteOverlay(vm, state, overlay)
+        null -> Unit
+    }
+}
