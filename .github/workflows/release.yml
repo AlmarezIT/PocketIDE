@@ -51,7 +51,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build release APK
-        run: JAVA_HOME=/usr/lib/jvm/temurin-17 ./gradlew assembleRelease --console=plain
+        run: ./gradlew assembleRelease --console=plain
 
       - name: Upload Release APK
         uses: softprops/action-gh-release@v2
