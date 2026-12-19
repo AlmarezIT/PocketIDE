@@ -1,7 +1,0 @@
-// Top-level build file for the native Pocket Code app.
-plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.21" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.21" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.1.21" apply false
-}
