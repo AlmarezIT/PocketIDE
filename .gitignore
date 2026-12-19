@@ -1,0 +1,20 @@
+node_modules/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+native-app/.gradle/
+native-app/build/
+native-app/app/build/
+native-app/local.properties
+native-app/.kotlin/
+.idea/
+.kotlin/
+*.iml
+.DS_Store
+
+# Release signing — never commit the keystore or real passwords.
+*.jks
+*.keystore
+android/key.properties
+native-app/keystore.properties

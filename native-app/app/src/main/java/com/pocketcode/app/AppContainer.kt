@@ -1,0 +1,19 @@
+package com.pocketcode.app
+
+import android.content.Context
+import com.pocketcode.app.data.projects.ProjectRepository
+import com.pocketcode.app.data.settings.SettingsRepository
+import com.pocketcode.app.data.workspace.WorkspaceSyncer
+import com.pocketcode.app.data.workspace.run.RunCoordinator
+import com.pocketcode.app.data.workspace.terminal.TerminalEngine
+
+/** Manual dependency container (see docs/NATIVE_MIGRATION.md §3.5). */
+class AppContainer(val appContext: Context) {
+    val settingsRepository: SettingsRepository by lazy { SettingsRepository(appContext) }
+    val projectRepository: ProjectRepository by lazy { ProjectRepository(appContext) }
+    val workspaceSyncer: WorkspaceSyncer by lazy { WorkspaceSyncer(projectRepository) }
+    val runCoordinator: RunCoordinator by lazy {
+        RunCoordinator(appContext).also { it.registerEngines() }
+    }
+    val terminalEngine: TerminalEngine by lazy { TerminalEngine(appContext) }
+}
